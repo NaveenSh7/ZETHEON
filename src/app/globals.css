@@ -1,0 +1,298 @@
+@import "tailwindcss";
+
+/*
+ * Every colour has a job, and each theme below fills in the same list. Use these
+ * names in components rather than raw colours, or they won't follow the theme.
+ * Code that draws its own pixels (the maps) reads them with themeColor().
+ */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  /* Surfaces: the page, what floats above it, and quiet or tinted bands. */
+  --color-paper: var(--paper);
+  --color-raised: var(--raised);
+  --color-mist: var(--mist);
+  --color-tint: var(--tint);
+
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+
+  /* The header and home page banner. Text on these is white in every theme. */
+  --color-deep: var(--deep);
+  --color-deeper: var(--deeper);
+  --color-land: var(--land);
+  --color-coast: var(--coast);
+
+  /* Links and charts, then main buttons, then small highlights. */
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-selected: var(--selected);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-spark: var(--spark);
+
+  /* Errors, deleting, and threatened species. */
+  --color-alert: var(--alert);
+  --color-alert-strong: var(--alert-strong);
+  --color-alert-pale: var(--alert-pale);
+  --color-on-alert: var(--on-alert);
+
+  --color-map-outside: var(--map-outside);
+  --color-map-record: var(--map-record);
+  --color-map-community: var(--map-community);
+  --color-map-community-edge: var(--map-community-edge);
+
+  --shadow-menu: var(--menu-shadow);
+
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+  --font-binomial: var(--font-newsreader), Georgia, serif;
+
+  --radius-photo: 3px;
+  --radius-control: 8px;
+}
+
+/* Light blue, from the Indian roller (neelkanth): ultramarine and turquoise
+   wings, vinous breast. Marigold is kept for actions and community sightings. */
+:root,
+[data-theme="blue"] {
+  color-scheme: light;
+
+  --paper: #ffffff;
+  --raised: #ffffff;
+  --mist: #eff5f8;
+  --tint: #d8eff4;
+  --ink: #10183d;
+  --soft: #525d80;
+  --line: #cfdae5;
+  --edge: #8593ad;
+
+  --deep: #131c5e;
+  --deeper: #0d1446;
+  --land: #1a2673;
+  --coast: #3a4bb0;
+  --dot: rgb(125 146 235 / 0.5);
+
+  --primary: #2438b0;
+  --primary-soft: #8e9ce0;
+  --selected: #131c5e;
+  --accent: #ffb41f;
+  --accent-hover: #f0a000;
+  --on-accent: #10183d;
+  --spark: #ffb41f;
+  --focus-ring: #10183d;
+
+  --alert: #9a3653;
+  --alert-strong: #7c2841;
+  --alert-pale: #f8e9ee;
+  --on-alert: #ffffff;
+
+  --map-outside: #e3e9ee;
+  --map-land: #f7faf8;
+  --map-water: #bfe4ec;
+  --map-wood: #e3efe2;
+  --map-protected: #c9e3cb;
+  --map-road: #dbe2e9;
+  --map-border: #8f9dba;
+  --map-state-label: #10183d;
+  --map-place-label: #525d80;
+  --map-protected-label: #2d6440;
+  --map-halo: #ffffff;
+  --map-record: #2c46c8;
+  --map-record-edge: #ffffff;
+  --map-community: #e08a00;
+  --map-community-edge: #10183d;
+
+  --menu-shadow: 0 12px 32px -8px rgb(13 20 70 / 0.45);
+}
+
+/* Green and black: shades of forest green (#228b22) on true black. On the map,
+   community sightings are near-white instead of marigold, because green and
+   marigold look alike to people with red-green colour blindness. */
+[data-theme="forest"] {
+  color-scheme: dark;
+
+  --paper: #000000;
+  --raised: #060d07;
+  --mist: #0e1d10;
+  --tint: #12301a;
+  --ink: #e9f3e8;
+  --soft: #a4b9a5;
+  --line: #22402a;
+  --edge: #5d8064;
+
+  --deep: #0a2410;
+  --deeper: #050f07;
+  --land: #17491f;
+  --coast: #2f8a37;
+  --dot: rgb(111 196 109 / 0.36);
+
+  --primary: #6fc46d;
+  --primary-soft: #22702a;
+  --selected: #218721;
+  --accent: #218721;
+  --accent-hover: #1a6f1a;
+  --on-accent: #ffffff;
+  --spark: #a2e897;
+  --focus-ring: #000000;
+
+  --alert: #f0919a;
+  --alert-strong: #f6b5ba;
+  --alert-pale: #3a1519;
+  --on-alert: #23070a;
+
+  --map-outside: #0b110c;
+  --map-land: #17301c;
+  --map-water: #020604;
+  --map-wood: #1a3720;
+  --map-protected: #1c4022;
+  --map-road: #35533c;
+  --map-border: #55805c;
+  --map-state-label: #e9f3e8;
+  --map-place-label: #b3c9b4;
+  --map-protected-label: #8fd08b;
+  --map-halo: #060d07;
+  --map-record: #66cc62;
+  --map-record-edge: #060d07;
+  --map-community: #f1ffe9;
+  --map-community-edge: #218721;
+
+  /* A shadow can't be seen on black, so menus get an outline. */
+  --menu-shadow: 0 0 0 1px #22402a, 0 16px 40px rgb(0 0 0 / 0.8);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex] {
+    outline-offset: 2px;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--spark);
+    box-shadow: 0 0 0 2px var(--focus-ring);
+  }
+
+  button:not(:disabled),
+  select,
+  summary,
+  label:has(input[type="checkbox"], input[type="radio"], input[type="file"]) {
+    cursor: pointer;
+  }
+}
+
+/* Anek has a width axis: headlines run wide, dense labels run narrow. */
+@utility type-wide {
+  font-stretch: 125%;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+}
+
+@utility type-narrow {
+  font-stretch: 82%;
+}
+
+/* Scientific names are the only thing set in the serif. */
+@utility binomial {
+  font-family: var(--font-binomial);
+  font-style: italic;
+  font-size: 1.02em;
+}
+
+@utility field {
+  @apply w-full rounded-control border border-edge bg-raised px-3 py-2.5 text-ink placeholder:text-soft aria-invalid:border-alert aria-invalid:bg-alert-pale;
+}
+
+@utility button-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-control bg-accent px-5 py-3 leading-none font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60;
+}
+
+@utility button-quiet {
+  @apply inline-flex items-center justify-center gap-2 rounded-control border border-line bg-raised px-4 py-2.5 leading-none font-medium text-ink hover:border-ink;
+}
+
+@utility text-link {
+  @apply font-medium text-primary underline decoration-primary/35 underline-offset-[3px] hover:decoration-primary;
+}
+
+@utility shell {
+  @apply mx-auto w-full max-w-[84rem] px-4 sm:px-6 lg:px-10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* MapLibre's own buttons and credit line only come in white. */
+[data-theme="forest"] {
+  & .maplibregl-ctrl-group:not(:empty) {
+    background: var(--raised);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  & .maplibregl-ctrl-group button + button {
+    border-top-color: var(--line);
+  }
+
+  & .maplibregl-ctrl-group .maplibregl-ctrl-icon,
+  & .maplibregl-ctrl-attrib-button {
+    filter: invert(1);
+  }
+
+  & .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    background-color: rgb(6 13 7 / 0.85);
+    color: var(--soft);
+  }
+
+  & .maplibregl-ctrl-attrib a {
+    color: var(--soft);
+  }
+}
+
+/* The bar shown while a photo is being identified. */
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

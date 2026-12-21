@@ -46,3 +46,16 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+Zetheon_Project_Overview.txt
+
+# local database and uploaded photos
+/data/*.db*
+/data/uploads/
+
+# copied from node_modules by scripts/copy-map-worker.mjs
+/public/maplibre/
+
+# the identification model, downloaded by identifier/setup.mjs
+/identifier/model/vision.bin*
+/identifier/.cache/

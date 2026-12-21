@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { resolveConsensus, type Vote } from "./consensus";
+import { toApproximateLocation } from "./geo";
+import { judge } from "./identify";
+import { safeNextPath } from "./paths";
+import { describeEvidence, type Evidence } from "./records";
+
+const SPARROW = 1;
+const MYNA = 2;
+const TIGER = 3;
+const vote = (userId: string, speciesId: number): Vote => ({
+  userId,
+  speciesId,
+  sensitive: speciesId === TIGER,
+});
+
+test("a sighting with no identifications needs one and stays approximate", () => {
+  assert.deepEqual(resolveConsensus([], "owner"), {
+    status: "needs_id",
+    speciesId: null,
+    protectLocation: true,
+  });
+});
+
+test("the owner naming a common species publishes the location", () => {
+  assert.deepEqual(resolveConsensus([vote("owner", SPARROW)], "owner"), {
+    status: "suggested",
+    speciesId: SPARROW,
+    protectLocation: false,
+  });
+});
+
+test("one stranger's suggestion never reveals the location", () => {
+  const result = resolveConsensus([vote("stranger", SPARROW)], "owner");
+  assert.equal(result.speciesId, SPARROW);
+  assert.equal(result.protectLocation, true);
+});
+
+test("one suggestion of a sensitive species protects the location", () => {
+  const result = resolveConsensus(
+    [vote("owner", SPARROW), vote("a", SPARROW), vote("b", SPARROW), vote("c", TIGER)],
+    "owner",
+  );
+  assert.equal(result.status, "agreed");
+  assert.equal(result.protectLocation, true);
+});
+
+test("agreement needs two people and more than two thirds", () => {
+  const status = (...votes: Vote[]) => resolveConsensus(votes, "owner").status;
+  assert.equal(status(vote("owner", SPARROW), vote("a", SPARROW)), "agreed");
+  assert.equal(status(vote("owner", SPARROW), vote("a", MYNA)), "suggested");
+  assert.equal(status(vote("owner", SPARROW), vote("a", SPARROW), vote("b", MYNA)), "suggested");
+  assert.equal(
+    status(vote("owner", SPARROW), vote("a", SPARROW), vote("b", SPARROW), vote("c", MYNA)),
+    "agreed",
+  );
+});
+
+test("ties go to the owner's choice, then the earliest suggestion", () => {
+  assert.equal(
+    resolveConsensus([vote("a", MYNA), vote("owner", SPARROW)], "owner").speciesId,
+    SPARROW,
+  );
+  assert.equal(resolveConsensus([vote("a", MYNA), vote("b", SPARROW)], "owner").speciesId, MYNA);
+});
+
+test("approximate locations are fixed for a whole cell and stay near the truth", () => {
+  const a = toApproximateLocation(26.011, 76.401);
+  assert.deepEqual(toApproximateLocation(26.189, 76.599), a);
+  assert.deepEqual(a, { lat: 26.1, lng: 76.5 });
+  assert.deepEqual(toApproximateLocation(a.lat, a.lng), a);
+});
+
+test("only same-site paths are allowed after signing in", () => {
+  assert.equal(safeNextPath("/sightings/new?x=1"), "/sightings/new?x=1");
+  for (const bad of [
+    "https://evil.test",
+    "//evil.test",
+    "/\\evil.test",
+    "/\t/evil.test",
+    "x",
+    null,
+  ]) {
+    assert.equal(safeNextPath(bad), "/", String(bad));
+  }
+});
+
+test("the AI names a sighting only until a person does, and never reveals its location", () => {
+  const ai = { speciesId: MYNA, sensitive: false };
+  assert.deepEqual(resolveConsensus([], "owner", ai), {
+    status: "ai",
+    speciesId: MYNA,
+    protectLocation: true,
+  });
+  assert.equal(resolveConsensus([], "owner", { ...ai, speciesId: null }).status, "needs_id");
+
+  const named = resolveConsensus([vote("owner", SPARROW)], "owner", ai);
+  assert.equal(named.speciesId, SPARROW);
+  assert.equal(named.protectLocation, false);
+});
+
+test("the AI's suggestion doesn't count as a vote", () => {
+  const ai = { speciesId: SPARROW, sensitive: false };
+  assert.equal(resolveConsensus([vote("owner", SPARROW)], "owner", ai).status, "suggested");
+});
+
+test("if the AI sees a threatened species, only agreement on another name reveals the place", () => {
+  const ai = { speciesId: TIGER, sensitive: true };
+  assert.equal(resolveConsensus([vote("owner", SPARROW)], "owner", ai).protectLocation, true);
+  const agreed = [vote("owner", SPARROW), vote("a", SPARROW)];
+  assert.equal(resolveConsensus(agreed, "owner", ai).protectLocation, false);
+});
+
+test("the AI gives one name only when it's very sure", () => {
+  assert.equal(judge([{ chance: 0.93 }], 0.99), "species");
+  assert.equal(judge([{ chance: 0.6 }, { chance: 0.35 }], 0.95), "genus");
+  assert.equal(judge([{ chance: 0.6 }, { chance: 0.1 }], 0.7), "unsure");
+});
+
+test("hand-marked places are always labelled, however the date is known", () => {
+  for (const date of ["live", "photo", "hand"] as Evidence[]) {
+    assert.equal(describeEvidence("hand", date).label, "Location added by hand");
+  }
+  assert.equal(describeEvidence("live", "live").label, "Taken live");
+  assert.match(describeEvidence("photo", "hand").meaning, /date was filled in by hand/);
+});

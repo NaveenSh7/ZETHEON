@@ -1,0 +1,13 @@
+{
+  "name": "@zetheon/identifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.31.1",
+    "sharp": "^0.35.6"
+  }
+}

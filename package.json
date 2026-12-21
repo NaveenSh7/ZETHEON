@@ -1,0 +1,50 @@
+{
+  "name": "zetheon",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "identifier"
+  ],
+  "scripts": {
+    "predev": "npm run setup",
+    "dev": "node scripts/with-identifier.mjs next/dist/bin/next dev",
+    "prebuild": "node scripts/copy-map-worker.mjs",
+    "build": "next build",
+    "prestart": "npm run setup",
+    "start": "node scripts/with-identifier.mjs next/dist/bin/next start",
+    "setup": "node scripts/copy-map-worker.mjs && tsx scripts/setup-db.ts",
+    "identifier": "node identifier/server.mjs",
+    "identifier:setup": "node identifier/setup.mjs",
+    "db:generate": "drizzle-kit generate",
+    "seed:fetch": "tsx scripts/fetch-seed-data.ts",
+    "species:fetch": "node identifier/fetch-species.mjs",
+    "test": "tsx --test --conditions=react-server \"src/**/*.test.ts\"",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.45.4",
+    "exif-reader": "^2.0.3",
+    "maplibre-gl": "^6.23.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5"
+  }
+}
