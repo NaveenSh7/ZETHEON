@@ -238,7 +238,8 @@ async function SpeciesDetail({ params }: Pick<PageProps<"/species/[slug]">, "par
                   }))}
                 />
                 <p className="mt-3">
-                  <Link className="text-link" href={`/map?species=${species.slug}`}>
+                  {/* All records, like the map above. The full map starts with Zetheon's own. */}
+                  <Link className="text-link" href={`/map?species=${species.slug}&source=all`}>
                     Open on the full map
                   </Link>
                 </p>

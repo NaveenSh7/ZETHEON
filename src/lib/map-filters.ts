@@ -6,7 +6,8 @@ export type MapFilters = {
   state: string | null;
   month: number | null;
   year: number | null;
-  source: "community" | "open" | null;
+  /** Null shows the sightings shared on Zetheon, which is where the map starts. */
+  source: "open" | "all" | null;
 };
 
 export const NO_FILTERS: MapFilters = {
@@ -25,13 +26,12 @@ export function parseMapFilters(params: Record<string, string | string[] | undef
     const value = Number(one(key));
     return Number.isInteger(value) && value >= min && value <= max ? value : null;
   };
-  const source = one("source");
   return {
     species: one("species"),
     group: parseGroup(one("group")) ?? null,
     state: one("state"),
     month: whole("month", 1, 12),
     year: whole("year", 1900, 2200),
-    source: source === "community" || source === "open" ? source : null,
+    source: one("source") === "open" ? "open" : one("source") === "all" ? "all" : null,
   };
 }

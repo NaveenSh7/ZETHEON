@@ -4,14 +4,23 @@ import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "../avatar";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { GROUPS, MONTHS, formatDate, plural } from "@/lib/records";
 import { fetchMapData, type LoadedMapData, type MapPoint } from "@/lib/map-data";
 import { NO_FILTERS, type MapFilters } from "@/lib/map-filters";
+import { lookSnapshot, parseLook, saveLook, subscribeLook } from "@/lib/map-views";
 import { photoVariant } from "@/lib/photo-url";
 import type { SightingPreview } from "@/server/queries";
 import { CloseIcon, LocateIcon } from "../icons";
 import { SpeciesPicker } from "../species-picker";
+import { LayerPicker } from "./layer-picker";
 import { useMap } from "./use-map";
 
 const SPECIES_SHOWN = 40;
@@ -20,15 +29,20 @@ const MAX_SELECTED = 24;
 
 type Bounds = { west: number; south: number; east: number; north: number };
 
+/** Sightings shared on Zetheon unless the source says otherwise. */
+function fromSource(point: MapPoint, source: MapFilters["source"]) {
+  return source === "all" || point.community === (source !== "open");
+}
+
 function matches(point: MapPoint, filters: MapFilters, data: LoadedMapData) {
   const species = point.species >= 0 ? data.species[point.species] : undefined;
   return (
+    fromSource(point, filters.source) &&
     (!filters.species || species?.slug === filters.species) &&
     (!filters.group || species?.group === filters.group) &&
     (!filters.state || point.state === filters.state) &&
     (!filters.month || point.month === filters.month) &&
-    (!filters.year || point.year === filters.year) &&
-    (!filters.source || point.community === (filters.source === "community"))
+    (!filters.year || point.year === filters.year)
   );
 }
 
@@ -58,6 +72,9 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
   const [selected, setSelected] = useState<{ ids: string[]; total: number } | null>(null);
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [layersReady, setLayersReady] = useState(false);
+  // Map type and details are remembered on this device, separately from the filters.
+  const savedLook = useSyncExternalStore(subscribeLook, lookSnapshot, () => "");
+  const look = useMemo(() => parseLook(savedLook), [savedLook]);
 
   const update = (change: Partial<MapFilters>) => {
     setSelected(null);
@@ -102,6 +119,17 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
       cancelled = true;
     };
   }, [map, visible]);
+
+  useEffect(() => {
+    if (!map) return;
+    let cancelled = false;
+    import("./base-map").then(({ applyLook }) => {
+      if (!cancelled) applyLook(map, look);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [map, look]);
 
   useEffect(() => {
     if (!map || !layersReady) return;
@@ -188,19 +216,38 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
     return { total, species };
   }, [data, visible, deferredBounds]);
 
-  const options = useMemo(
-    () => data?.species.map(({ slug, name }) => ({ slug, name })) ?? [],
-    [data],
+  // The choices only offer what the chosen source has, so they don't lead to an empty map.
+  const fromChosen = useMemo(
+    () => (data ? data.points.filter((point) => fromSource(point, filters.source)) : []),
+    [data, filters.source],
   );
+  const present = useMemo(
+    () => new Set(fromChosen.flatMap((point) => (point.species >= 0 ? [point.species] : []))),
+    [fromChosen],
+  );
+  const options = useMemo(
+    () =>
+      data?.species
+        .filter((_, index) => present.has(index))
+        .map(({ slug, name }) => ({ slug, name })) ?? [],
+    [data, present],
+  );
+  const chosenSpecies = data?.species.find((row) => row.slug === filters.species);
   const years = useMemo(
-    () => (data ? [...new Set(data.points.map((point) => point.year))].sort((a, b) => b - a) : []),
-    [data],
+    () => [...new Set(fromChosen.map((point) => point.year))].sort((a, b) => b - a),
+    [fromChosen],
+  );
+  const states = useMemo(
+    () => [...new Set(fromChosen.map((point) => point.state))].sort(),
+    [fromChosen],
   );
   // Some groups have no sightings yet, so there would be nothing to filter to.
   const groups = useMemo(() => {
-    const present = new Set(data?.species.map((row) => row.group));
-    return GROUPS.filter((group) => !data || present.has(group.id));
-  }, [data]);
+    const groupsPresent = new Set([...present].map((index) => data?.species[index].group));
+    return GROUPS.filter(
+      (group) => !data || groupsPresent.has(group.id) || filters.group === group.id,
+    );
+  }, [data, present, filters.group]);
   const filtered = Object.values(filters).some((value) => value !== null);
 
   const goToMe = () => {
@@ -229,7 +276,7 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
           <SpeciesPicker
             label="Find a species"
             options={options}
-            value={options.find((option) => option.slug === filters.species) ?? null}
+            value={chosenSpecies ? { slug: chosenSpecies.slug, name: chosenSpecies.name } : null}
             onChange={(species) => update({ species: species?.slug ?? null })}
             placeholder="Tiger, kingfisher, banyan"
           />
@@ -258,7 +305,7 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
               value={filters.state}
               onChange={(state) => update({ state })}
               all="All of India"
-              options={(data?.states ?? []).map((state) => [state, state])}
+              options={states.map((state) => [state, state])}
             />
             <FilterSelect
               label="Month"
@@ -278,10 +325,10 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
               label="Source"
               value={filters.source}
               onChange={(source) => update({ source: source as MapFilters["source"] })}
-              all="All records"
+              all="Shared on Zetheon"
               options={[
-                ["community", "Shared on Zetheon"],
                 ["open", "Open records"],
+                ["all", "All records"],
               ]}
             />
           </div>
@@ -324,7 +371,9 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
                 <p className="mt-1 text-soft">
                   {filtered
                     ? "Zoom out or clear a filter to see more."
-                    : "Zoom out to see more, or be the first to share one from this area."}
+                    : filters.source === null
+                      ? "Zoom out, show open records in Source, or be the first to share one from this area."
+                      : "Zoom out to see more."}
                 </p>
               ) : (
                 <ul className="mt-3 space-y-0.5">
@@ -380,14 +429,16 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
           ref={container}
           role="region"
           aria-label="Map of sightings. The list beside it shows the same sightings."
-          className="size-full"
+          // The credits wrap before they reach the Layers button in the bottom left.
+          className="size-full [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-6.5rem)]"
         />
         {mapFailed && (
           <p className="absolute inset-0 grid place-items-center p-6 text-center">
             The map couldn’t load. Check your connection, then reload the page.
           </p>
         )}
-        <MapLegend />
+        <MapLegend source={filters.source} />
+        {map && <LayerPicker look={look} onChange={saveLook} />}
       </div>
     </div>
   );
@@ -428,19 +479,26 @@ function FilterSelect({
   );
 }
 
-function MapLegend() {
+/** Only explains the kinds of dot the chosen source shows. */
+function MapLegend({ source }: { source: MapFilters["source"] }) {
   return (
     <ul className="type-narrow absolute top-3 left-3 space-y-1 rounded-control bg-raised/95 px-3 py-2 text-[0.95rem]">
+      {source !== null && (
+        <li className="flex items-center gap-2">
+          <span className="size-3 rounded-full bg-map-record" />
+          Open record
+        </li>
+      )}
+      {source !== "open" && (
+        <li className="flex items-center gap-2">
+          <span className="size-3 rounded-full border-2 border-map-community-edge bg-map-community" />
+          Shared on Zetheon
+        </li>
+      )}
       <li className="flex items-center gap-2">
-        <span className="size-3 rounded-full bg-map-record" />
-        Open record
-      </li>
-      <li className="flex items-center gap-2">
-        <span className="size-3 rounded-full border-2 border-map-community-edge bg-map-community" />
-        Shared on Zetheon
-      </li>
-      <li className="flex items-center gap-2">
-        <span className="size-3 rounded-full border-[1.5px] border-map-record bg-map-record/10" />
+        <span
+          className={`size-3 rounded-full border-[1.5px] ${source === null ? "border-map-community bg-map-community/10" : "border-map-record bg-map-record/10"}`}
+        />
         Approximate location
       </li>
     </ul>

@@ -107,6 +107,9 @@
   --map-record-edge: #ffffff;
   --map-community: #e08a00;
   --map-community-edge: #10183d;
+  /* Hills on the terrain map. */
+  --map-shadow: #3d4a74;
+  --map-highlight: #ffffff;
 
   --menu-shadow: 0 12px 32px -8px rgb(13 20 70 / 0.45);
 }
@@ -161,6 +164,8 @@
   --map-record-edge: #060d07;
   --map-community: #f1ffe9;
   --map-community-edge: #218721;
+  --map-shadow: #000000;
+  --map-highlight: #4f8f58;
 
   /* A shadow can't be seen on black, so menus get an outline. */
   --menu-shadow: 0 0 0 1px #22402a, 0 16px 40px rgb(0 0 0 / 0.8);

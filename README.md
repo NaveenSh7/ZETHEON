@@ -116,7 +116,7 @@ The code is in `src/server/google.ts` and `src/app/auth/google`. It asks Google 
 
 ## Before deploying
 
-Photos are saved to the server's disk, so a host with temporary storage (such as Vercel) needs object storage added in `src/server/photos.ts` first. The limits on failed logins, photos per visitor and reports are kept in memory, so they only work with a single server.
+Photos are saved to the server's disk, so a host with temporary storage (such as Vercel) needs object storage added in `src/server/photos.ts` first. The satellite map on the Map page uses EOX's Sentinel-2 cloudless tiles, which are free for non-commercial sites only. If Zetheon starts making money (ads, paid plans), change `SATELLITE_TILES` in `src/components/map/base-map.ts` to a provider you have a licence for. The limits on failed logins, photos per visitor and reports are kept in memory, so they only work with a single server.
 
 `identifier/Dockerfile` packages the identifier for Google Cloud Run. Give it 4 GB of memory and 2 or more processors, let it scale to zero, and cap it at one or two instances so a flood of photos can't run up a bill. Then set `IDENTIFIER_URL` and `IDENTIFIER_KEY` on the website.
 

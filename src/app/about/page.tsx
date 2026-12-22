@@ -171,6 +171,26 @@ export default function AboutPage() {
               </a>{" "}
               contributors.
             </li>
+            <li>
+              Satellite map:{" "}
+              <a className="text-link" href="https://s2maps.eu">
+                Sentinel-2 cloudless - https://s2maps.eu
+              </a>{" "}
+              by{" "}
+              <a className="text-link" href="https://eox.at">
+                EOX IT Services GmbH
+              </a>{" "}
+              (Contains modified Copernicus Sentinel data 2024), CC BY-NC-SA 4.0. Hills on the
+              terrain map:{" "}
+              <a
+                className="text-link"
+                href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+              >
+                Mapzen terrain tiles
+              </a>
+              , with SRTM and GMTED2010 heights courtesy of the U.S. Geological Survey and ETOPO1
+              from NOAA.
+            </li>
           </ul>
         </section>
       </div>

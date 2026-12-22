@@ -9,6 +9,7 @@ import {
 import type { FeatureCollection, MultiPolygon, Polygon, Position } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { INDIA_BOUNDS } from "@/lib/geo";
+import type { MapLook } from "@/lib/map-views";
 import { themeColor } from "@/lib/theme";
 
 // Copied into public/ by scripts/copy-map-worker.mjs.
@@ -157,6 +158,15 @@ async function buildStyle(): Promise<StyleSpecification> {
         paint: { "fill-color": themeColor("map-protected"), "fill-opacity": 0.7 },
       },
       {
+        // Only on the satellite view, where a fill would hide the photo.
+        id: "protected-lines",
+        type: "line",
+        source: "osm",
+        "source-layer": "park",
+        layout: { visibility: "none" },
+        paint: { "line-color": "#a6f09a", "line-width": 1.1, "line-opacity": 0.7 },
+      },
+      {
         id: "water",
         type: "fill",
         source: "osm",
@@ -244,6 +254,102 @@ async function buildStyle(): Promise<StyleSpecification> {
       },
     ],
   };
+}
+
+/**
+ * Sentinel-2 cloudless by EOX: a cloud-free picture of the Earth made from a year of
+ * Sentinel-2 photos, sharp to about 10 metres. EOX's tile service is free for
+ * non-commercial sites. A commercial one needs a licence from EOX, or another provider.
+ */
+const SATELLITE_TILES =
+  "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg";
+const SATELLITE_CREDIT =
+  '<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2024)';
+
+/** Heights from Mapzen's terrain tiles, open data hosted by AWS. Shaded into hills here. */
+const ELEVATION_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const ELEVATION_CREDIT =
+  'Elevation: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen</a>, SRTM and GMTED2010 courtesy of the U.S. Geological Survey, ETOPO1 from NOAA';
+
+const LABELS = [
+  ["places", "map-place-label", "#ffffff"],
+  ["state-names", "map-state-label", "#ffffff"],
+  ["protected-labels", "map-protected-label", "#c9f5c1"],
+] as const;
+
+/**
+ * Switches between the drawn map, the satellite photo and the terrain map, and shows or
+ * hides details. The photo and the heights are only downloaded once they're first shown.
+ */
+export function applyLook(map: MapLibreMap, look: MapLook) {
+  const satellite = look.view === "satellite";
+  const terrain = look.view === "terrain";
+  if (satellite && !map.getSource("satellite")) {
+    map.addSource("satellite", {
+      type: "raster",
+      tiles: [SATELLITE_TILES],
+      tileSize: 256,
+      // Sentinel-2 isn't any sharper than this. Closer in, the photo is enlarged.
+      maxzoom: 14,
+      attribution: SATELLITE_CREDIT,
+    });
+    map.addLayer({ id: "satellite", type: "raster", source: "satellite" }, "india");
+  }
+  if (terrain && !map.getSource("elevation")) {
+    map.addSource("elevation", {
+      type: "raster-dem",
+      tiles: [ELEVATION_TILES],
+      tileSize: 256,
+      encoding: "terrarium",
+      maxzoom: 12,
+      attribution: ELEVATION_CREDIT,
+    });
+    map.addLayer(
+      {
+        id: "hillshade",
+        type: "hillshade",
+        source: "elevation",
+        paint: {
+          "hillshade-exaggeration": 0.55,
+          "hillshade-shadow-color": themeColor("map-shadow"),
+          "hillshade-accent-color": themeColor("map-shadow"),
+          "hillshade-highlight-color": themeColor("map-highlight"),
+        },
+      },
+      "water",
+    );
+  }
+
+  const show = (id: string, visible: boolean) => {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+  };
+  show("satellite", satellite);
+  show("hillshade", terrain);
+  // The drawn land, forests, water and small roads would cover the photo.
+  for (const id of ["india", "wood", "water", "rivers", "roads-minor"]) show(id, !satellite);
+  show("protected", look.protectedAreas && !satellite);
+  show("protected-lines", look.protectedAreas && satellite);
+  show("protected-labels", look.protectedAreas && look.labels);
+  show("places", look.labels);
+  show("state-names", look.labels);
+
+  // Light names with a dark edge can be read on a photo.
+  for (const [id, color, onPhoto] of LABELS) {
+    map.setPaintProperty(id, "text-color", satellite ? onPhoto : themeColor(color));
+    map.setPaintProperty(
+      id,
+      "text-halo-color",
+      satellite ? "rgba(0, 0, 0, 0.8)" : themeColor("map-halo"),
+    );
+  }
+  map.setPaintProperty(
+    "state-lines",
+    "line-color",
+    satellite ? "rgba(255, 255, 255, 0.8)" : themeColor("map-border"),
+  );
+  for (const id of ["roads-main", "roads-major"]) {
+    map.setPaintProperty(id, "line-opacity", satellite ? 0.55 : 1);
+  }
 }
 
 export async function createMap(

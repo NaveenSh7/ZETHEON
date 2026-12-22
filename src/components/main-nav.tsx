@@ -7,8 +7,8 @@ import { MenuIcon } from "./icons";
 
 const LINKS = [
   { href: "/map", label: "Map" },
-  { href: "/species", label: "Species" },
   { href: "/sightings", label: "Sightings" },
+  { href: "/species", label: "Species" },
 ];
 
 export function NavLinks({ pathname, stacked }: { pathname?: string; stacked?: boolean }) {

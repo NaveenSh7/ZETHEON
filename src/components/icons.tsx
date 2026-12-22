@@ -120,6 +120,13 @@ export const HeartIcon = (props: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
+/** Two sheets, one on top of the other, for map layers. */
+export const LayersIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="m10 3 7.500 4L10 11 2.500 7 10 3ZM2.500 10.500 10 14.500l7.500-4M2.500 14 10 18l7.500-4" />
+  </Icon>
+);
+
 export const FlagIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M4.5 17.5V3M4.5 3.5h9.300l-2 3.500 2 3.500H4.5" />
