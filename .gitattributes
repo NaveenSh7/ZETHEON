@@ -1,0 +1,7 @@
+# Scripts and settings that run on the Linux server keep Linux line endings, even on Windows.
+*.sh text eol=lf
+deploy/** text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+*.dockerignore text eol=lf
+.dockerignore text eol=lf

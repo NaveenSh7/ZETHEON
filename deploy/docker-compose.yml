@@ -1,0 +1,35 @@
+# Runs Zetheon on the Lightsail server: the website, and Caddy in front of it for https.
+# On the server:  cd /opt/zetheon/app/deploy && docker compose up -d --build
+name: zetheon
+services:
+  web:
+    build: ..
+    image: zetheon-web
+    restart: unless-stopped
+    env_file: /etc/zetheon/site.env
+    volumes:
+      # The database and photos, on the server's own disk.
+      - /srv/zetheon:/data
+    logging: &logs
+      driver: local
+      options: { max-size: 20m, max-file: "5" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file: /etc/zetheon/site.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddy's https certificates, kept between restarts.
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logs
+
+volumes:
+  caddy-data:
+  caddy-config:

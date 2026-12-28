@@ -1,0 +1,4 @@
+# For lambda.Dockerfile: unlike the Cloud Run image, it takes the downloaded model from here.
+node_modules
+.cache
+model/*.partial

@@ -1,0 +1,15 @@
+# Caddy gets and renews the https certificate for DOMAIN by itself (set in site.env).
+{$DOMAIN} {
+	encode zstd gzip
+	# Browsers that have visited once always use https afterwards.
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		# Photos are up to 20 MB.
+		max_size 25MB
+	}
+	reverse_proxy web:3000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

@@ -1,0 +1,15 @@
+# Kept out of the website's image: built or downloaded inside it, private, or not needed.
+.git
+.next
+node_modules
+identifier/node_modules
+identifier/model
+.env
+.env.*
+!.env.example
+data/zetheon.db*
+data/uploads
+data/backups
+*.tsbuildinfo
+next-env.d.ts
+deploy
