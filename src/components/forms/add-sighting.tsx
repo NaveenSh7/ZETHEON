@@ -39,7 +39,7 @@ export function AddSighting({
     let preview: string | undefined;
     loadDraft().then((saved) => {
       if (cancelled) return;
-      preview = saved ? URL.createObjectURL(saved.photo) : undefined;
+      preview = saved ? URL.createObjectURL(saved.shown ?? saved.photo) : undefined;
       setDraft(saved && preview ? { ...saved, preview } : null);
     });
     return () => {
@@ -76,7 +76,7 @@ function AddForm({
   today: string;
   alwaysPrivate: boolean;
 }) {
-  const { photo, preview, result } = draft;
+  const { photo, preview, result, chosen } = draft;
   const router = useRouter();
   const [state, action, pending] = useActionState(
     async (previous: FormState, formData: FormData) => {
@@ -121,7 +121,7 @@ function AddForm({
       {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a served image */}
       <img src={preview} alt="Your photo" className="max-h-[60dvh] max-w-full rounded-photo" />
 
-      <NameField result={result} error={errors.species} />
+      <NameField result={result} chosen={chosen} error={errors.species} />
       <DateField date={result.date} today={today} error={errors.observedOn} />
       <PlaceField place={result.place} error={errors.location} />
 
@@ -163,13 +163,28 @@ function AddForm({
   );
 }
 
-/** Asks what the person themselves thinks. Not being sure is a perfectly good answer. */
-function NameField({ result, error }: { result: IdentifyResult; error?: string }) {
+/**
+ * Asks what the person themselves thinks. Not being sure is a perfectly good answer. When
+ * the AI gave several names, the one they picked is chosen to begin with.
+ */
+function NameField({
+  result,
+  chosen,
+  error,
+}: {
+  result: IdentifyResult;
+  chosen?: string;
+  error?: string;
+}) {
   const group = useId();
-  const [choice, setChoice] = useState("");
-  const [other, setOther] = useState<PickerOption | null>(null);
   const certain = result.kind === "species";
   const offered = certain ? result.suggestions.slice(0, 1) : result.suggestions;
+  const [choice, setChoice] = useState(
+    !certain && offered.length > 0
+      ? (offered.find((species) => species.slug === chosen) ?? offered[0]).slug
+      : "",
+  );
+  const [other, setOther] = useState<PickerOption | null>(null);
 
   const option = (value: string, label: ReactNode, detail?: ReactNode) => (
     <label
@@ -196,7 +211,9 @@ function NameField({ result, error }: { result: IdentifyResult; error?: string }
       <fieldset>
         <legend className="type-wide text-2xl">Do you know what it is?</legend>
         <p className="mt-2 mb-4 max-w-lg text-soft">
-          Choose a name only if you’d say so without the AI. Other people will be asked too.
+          {certain
+            ? "Choose a name only if you’d say so without the AI. Other people will be asked too."
+            : "The one you picked is chosen. Change it if another looks more like it, or choose “I’m not sure”. Other people will be asked too."}
         </p>
         <div className="space-y-2">
           {option(
@@ -291,8 +308,10 @@ function PlaceField({ place, error }: { place: IdentifyResult["place"]; error?: 
       {marking ? (
         <>
           <p className="mt-2 mb-4 max-w-xl text-soft">
-            Zoom in and click the spot. It will be labelled “
-            {describeEvidence("hand", "hand").label}”, so people know it didn’t come from the photo.
+            {!place && "This photo didn’t come with a location. "}
+            Zoom in and click the spot, or use your location if you’re still there. It will be
+            labelled “{describeEvidence("hand", "hand").label}”, so people know it didn’t come from
+            the photo.
           </p>
           <LocationPicker value={marked} onChange={setMarked} error={error} />
           {place && (

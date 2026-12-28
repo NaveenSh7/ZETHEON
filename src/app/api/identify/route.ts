@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { judge, type Focus, type IdentifyError, type IdentifyResult } from "@/lib/identify";
+import { judge, toFocus, type IdentifyError, type IdentifyResult } from "@/lib/identify";
 import { todayInIndia } from "@/lib/records";
 import { hashPhoto, readCameraData, stateAt, writeTicket } from "@/server/evidence";
 import { askIdentifier, wakeIdentifier } from "@/server/identifier";
@@ -45,11 +45,10 @@ export async function POST(request: Request) {
     const { place, abroad, date } = await findEvidence(form, photo);
     const state = place && stateAt(place.lat, place.lng);
 
-    const x = number(form, "focusX");
-    const y = number(form, "focusY");
-    const focus: Focus | null =
-      x !== null && y !== null && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
-    const answer = await askIdentifier(await copyForIdentifier(photo), { state, focus });
+    const focus = toFocus(
+      ["focusX", "focusY", "focusWidth", "focusHeight"].map((name) => number(form, name)),
+    );
+    const answer = await askIdentifier(await copyForIdentifier(photo, focus), state);
 
     const guesses = (answer?.isWildlife ? answer.species : []).filter(
       ({ chance }, index) => index < MIN_GUESSES || chance >= MIN_CHANCE,

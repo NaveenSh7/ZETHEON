@@ -26,7 +26,9 @@ The first run creates `data/zetheon.db` and fills it with species and open sight
 | `/sightings`     | Recent sightings, each with identifications and comments              |
 | `/identify`      | Take or choose a photo and find out what it is, without an account    |
 | `/sightings/new` | Add an identified photo to the map (needs an account)                 |
-| `/about`         | How records, location privacy and sources work                        |
+| `/communities`   | Find, join or start a group, and post in it                           |
+| `/about`         | About us: what Zetheon is, how it works, and how to contact the team  |
+| `/about/records` | How records, location privacy and sources work                        |
 | `/settings`      | Choose the light blue or the green and black theme                    |
 
 ## Where things live
@@ -61,6 +63,9 @@ After refreshing the species with `npm run species:fetch`, run `python identifie
 - **Exact locations are private.** `exact_lat` and `exact_lng` are only read by `getOwnExactLocation`. Everything public uses `public_lat` and `public_lng`, which `applyConsensus` in `src/server/actions.ts` recalculates whenever an identification changes. The rules are in `src/lib/consensus.ts` and covered by tests.
 - **Seed sightings are a sample**, spread on purpose across states and months. Don't count them to show how common a species is or when it appears. Use `monthlyRecords` for seasons.
 - **Colours go through the theme.** Both themes are lists of the same names in `src/app/globals.css`. Use those names (`bg-paper`, `text-soft`, `themeColor("map-land")`) instead of raw colours. To add a theme, add a block there and an entry in `src/lib/theme.ts`.
+- **Zetheon's own sightings come first.** The homepage map and its months, the map page, the sightings page and species pages all start with sightings shared on Zetheon. The open records from iNaturalist are one switch away, never the default.
+- **Private communities stay private.** Only members see a private community's name, posts and comments. Others get "This community is private", and it never shows in search. `canSee` in `src/server/communities.ts` decides this, and the invite code in `?invite=` is the only way in. The creator can hide posts but not delete them; the writer can delete their own.
+- **Count subqueries name their tables.** Drizzle leaves the table off columns when a query reads one table, so a bare `"id"` inside `(select count(*) ...)` means the subquery's own table. Wrap every column in those subqueries in `qualified()` from `src/server/db/qualified.ts`.
 - **India's borders** come from DataMeet, not from the base map, so OpenStreetMap's boundary layers are left out in `src/components/map/base-map.ts`.
 
 ## Commands
@@ -106,6 +111,8 @@ Everyone else, logged in or not, gets "page not found" there. With either settin
 
 Anyone can report a sighting from its page, logged in or not, by choosing what's wrong and saying why. Reports go to the Reports tab, which shows how many are open. Each person can send 10 reports an hour.
 
+A sighting can also be hidden instead of deleted, from its admin page, from Reports, or by ticking several in Sightings. A hidden sighting stays in the database with its photo, comments and likes, but it's left out of every public page, list and map. Only the person who shared it can still open it, and they see a notice with the team's reason, if one was given. Hiding marks any open reports on it as dealt with. "Show it on the site again" puts it back as it was.
+
 ## Logging in with Google
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), set up the OAuth consent screen, then create an OAuth client ID of type _Web application_.
@@ -116,7 +123,7 @@ The code is in `src/server/google.ts` and `src/app/auth/google`. It asks Google 
 
 ## Before deploying
 
-Photos are saved to the server's disk, so a host with temporary storage (such as Vercel) needs object storage added in `src/server/photos.ts` first. The satellite map on the Map page uses EOX's Sentinel-2 cloudless tiles, which are free for non-commercial sites only. If Zetheon starts making money (ads, paid plans), change `SATELLITE_TILES` in `src/components/map/base-map.ts` to a provider you have a licence for. The limits on failed logins, photos per visitor and reports are kept in memory, so they only work with a single server.
+Photos are saved to the server's disk, so a host with temporary storage (such as Vercel) needs object storage added in `src/server/photos.ts` first. The satellite map on the Map page uses EOX's Sentinel-2 cloudless tiles, which are free for non-commercial sites only. If Zetheon starts making money (ads, paid plans), change `SATELLITE_TILES` in `src/components/map/base-map.ts` to a provider you have a licence for. The limits on failed logins, photos per visitor, reports, comments, new communities and posts are kept in memory, so they only work with a single server.
 
 `identifier/Dockerfile` packages the identifier for Google Cloud Run. Give it 4 GB of memory and 2 or more processors, let it scale to zero, and cap it at one or two instances so a flood of photos can't run up a bill. Then set `IDENTIFIER_URL` and `IDENTIFIER_KEY` on the website.
 

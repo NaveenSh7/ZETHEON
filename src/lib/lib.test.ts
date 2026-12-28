@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveConsensus, type Vote } from "./consensus";
 import { toApproximateLocation } from "./geo";
-import { judge } from "./identify";
+import { judge, squareFor, toFocus } from "./identify";
 import { safeNextPath } from "./paths";
+import { isHeic } from "./photo-preview";
 import { describeEvidence, type Evidence } from "./records";
 
 const SPARROW = 1;
@@ -124,4 +125,59 @@ test("hand-marked places are always labelled, however the date is known", () => 
   }
   assert.equal(describeEvidence("live", "live").label, "Taken live");
   assert.match(describeEvidence("photo", "hand").meaning, /date was filled in by hand/);
+});
+
+test("a drawn box is checked and trimmed to the photo", () => {
+  assert.deepEqual(toFocus([0.1, 0.2, 0.3, 0.4]), { x: 0.1, y: 0.2, width: 0.3, height: 0.4 });
+  assert.deepEqual(toFocus([0.8, 0.9, 0.5, 0.5]), {
+    x: 0.8,
+    y: 0.9,
+    width: 0.19999999999999996,
+    height: 0.09999999999999998,
+  });
+  assert.equal(toFocus([0.5, 0.5, null, 0.2]), null);
+  assert.equal(toFocus([-0.1, 0.5, 0.2, 0.2]), null);
+  assert.equal(toFocus([0.5, 0.5, 0.001, 0.3]), null, "too thin");
+  assert.equal(toFocus([Number.NaN, 0.5, 0.2, 0.2]), null);
+  assert.equal(toFocus([1, 0.5, 0.2, 0.2]), null);
+});
+
+test("the AI is shown a square around the box, with some of what's around it", () => {
+  // A wide box in a 1000 by 800 photo: the square is as tall as the box is wide.
+  assert.deepEqual(squareFor({ x: 0.1, y: 0.4, width: 0.4, height: 0.1 }, 1000, 800), {
+    left: 100,
+    top: 160,
+    width: 400,
+    height: 400,
+  });
+  // Near the edge, the square slides inside the photo rather than past it.
+  assert.deepEqual(squareFor({ x: 0.9, y: 0.9, width: 0.1, height: 0.1 }, 1000, 800), {
+    left: 900,
+    top: 700,
+    width: 100,
+    height: 100,
+  });
+  // A tall box in a narrow photo can't be made square, so it's cut to the photo's width.
+  assert.deepEqual(squareFor({ x: 0.2, y: 0, width: 0.6, height: 1 }, 300, 1000), {
+    left: 0,
+    top: 0,
+    width: 300,
+    height: 1000,
+  });
+  // Tiny boxes still give the AI enough to look at.
+  assert.deepEqual(squareFor({ x: 0.5, y: 0.5, width: 0.02, height: 0.02 }, 1000, 1000), {
+    left: 494,
+    top: 494,
+    width: 32,
+    height: 32,
+  });
+});
+
+test("iPhone photos are known by their type, or their name when the browser gives no type", () => {
+  const file = (name: string, type: string) => new File([new Uint8Array(1)], name, { type });
+  assert.equal(isHeic(file("IMG_1234.HEIC", "image/heic")), true);
+  assert.equal(isHeic(file("IMG_1234.heif", "")), true);
+  assert.equal(isHeic(file("photo", "image/heif-sequence")), true);
+  assert.equal(isHeic(file("IMG_1234.jpg", "image/jpeg")), false);
+  assert.equal(isHeic(file("heic-notes.png", "image/png")), false);
 });

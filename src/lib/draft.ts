@@ -4,7 +4,15 @@
  */
 import type { IdentifyResult } from "./identify";
 
-export type Draft = { photo: File; result: IdentifyResult; savedAt: number };
+export type Draft = {
+  photo: File;
+  /** Something to show for a photo this browser can't show itself, such as HEIC. */
+  shown?: Blob;
+  result: IdentifyResult;
+  /** The suggestion the person picked, when the AI gave several. */
+  chosen?: string;
+  savedAt: number;
+};
 
 const DATABASE = "zetheon";
 const STORE = "draft";
@@ -35,11 +43,16 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 
-export async function saveDraft(photo: File, result: IdentifyResult) {
+export async function saveDraft(
+  photo: File,
+  result: IdentifyResult,
+  chosen?: string,
+  shown?: Blob,
+) {
   // Copied into memory first: a file picked from a phone's gallery can become
   // unreadable once the page that picked it has gone.
   const copy = new File([await photo.arrayBuffer()], photo.name, { type: photo.type });
-  const draft: Draft = { photo: copy, result, savedAt: Date.now() };
+  const draft: Draft = { photo: copy, shown, result, chosen, savedAt: Date.now() };
   await run("readwrite", (store) => store.put(draft, KEY));
 }
 

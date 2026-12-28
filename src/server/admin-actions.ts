@@ -20,6 +20,7 @@ import { deletePhoto } from "./photos";
 import { applyConsensus, removeSightings } from "./sightings";
 import { toApproximateLocation } from "@/lib/geo";
 import { todayInIndia } from "@/lib/records";
+import { HIDE_REASON_MAX } from "@/lib/reports";
 
 const { comments, identifications, reports, sessions, sightings, species, users } = tables;
 
@@ -57,17 +58,60 @@ export async function lockAdminPages() {
 
 // Sightings ------------------------------------------------------------------
 
-/** Deletes the sightings ticked in a list, or the one being edited. */
-export async function adminDeleteSightings(formData: FormData) {
-  await requireAdminAction();
-  const ids = formData
+/** The sightings ticked in a list, or the one being looked at. */
+const chosenIds = (formData: FormData) =>
+  formData
     .getAll("ids")
     .filter((id): id is string => typeof id === "string" && id.length > 0)
     .slice(0, 500);
-  await removeSightings(ids);
+
+/** Goes back to where the form said, or stays and shows the change. */
+function afterwards(formData: FormData) {
   const then = formData.get("then");
   if (then) redirect(safeAdminPath(then));
   refresh();
+}
+
+/** Deletes the sightings ticked in a list, or the one being edited. */
+export async function adminDeleteSightings(formData: FormData) {
+  await requireAdminAction();
+  await removeSightings(chosenIds(formData));
+  afterwards(formData);
+}
+
+/**
+ * Takes sightings off the site without deleting anything. Their open reports count as
+ * dealt with, since hiding is what the team decided to do about them.
+ */
+export async function adminHideSightings(formData: FormData) {
+  const admin = await requireAdminAction();
+  const ids = chosenIds(formData);
+  const reason = text(formData, "reason").slice(0, HIDE_REASON_MAX) || null;
+  if (ids.length > 0) {
+    const now = new Date();
+    await db
+      .update(sightings)
+      .set({ hiddenAt: now, hiddenBy: admin.id, hiddenReason: reason })
+      .where(and(inArray(sightings.id, ids), isNull(sightings.hiddenAt)));
+    await db
+      .update(reports)
+      .set({ resolvedAt: now, resolvedBy: admin.id })
+      .where(and(inArray(reports.sightingId, ids), isNull(reports.resolvedAt)));
+  }
+  afterwards(formData);
+}
+
+/** Puts hidden sightings back on the site, just as they were. */
+export async function adminShowSightings(formData: FormData) {
+  await requireAdminAction();
+  const ids = chosenIds(formData);
+  if (ids.length > 0) {
+    await db
+      .update(sightings)
+      .set({ hiddenAt: null, hiddenBy: null, hiddenReason: null })
+      .where(inArray(sightings.id, ids));
+  }
+  afterwards(formData);
 }
 
 const editSchema = z.object({
@@ -181,6 +225,15 @@ export async function adminRemoveSuggestion(formData: FormData) {
 export async function adminDeleteComment(formData: FormData) {
   await requireAdminAction();
   await db.delete(comments).where(eq(comments.id, text(formData, "id")));
+  refresh();
+}
+
+// Communities ----------------------------------------------------------------
+
+/** Deletes a community with its members, posts and their comments. */
+export async function adminDeleteCommunity(formData: FormData) {
+  await requireAdminAction();
+  await db.delete(tables.communities).where(eq(tables.communities.id, text(formData, "id")));
   refresh();
 }
 

@@ -69,6 +69,21 @@ test("ignores empty positions and impossible dates", async () => {
   assert.equal((await evidence.readCameraData(reset)).date, null);
 });
 
+test("reads the place and date from XMP when that's where an app kept them", async () => {
+  const xmp = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/"
+  exif:GPSLatitude="12,58.2N" exif:GPSLongitude="77,35,24E">
+<exif:DateTimeOriginal>2026-11-02T07:45:00+05:30</exif:DateTimeOriginal>
+</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+  const photo = await blank().withXmp(xmp).toBuffer();
+  assert.deepEqual(await evidence.readCameraData(photo), {
+    point: { lat: 12.97, lng: 77.59 },
+    date: "2026-11-02",
+    found: true,
+  });
+});
+
 test("a photo without camera data has none", async () => {
   assert.deepEqual(await evidence.readCameraData(await blank().toBuffer()), {
     point: null,

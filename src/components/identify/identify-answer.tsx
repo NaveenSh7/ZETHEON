@@ -2,26 +2,53 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { IdentifyResult, SuggestedSpecies } from "@/lib/identify";
 import { photoVariant } from "@/lib/photo-url";
 import { formatDate, iucnLabel, THREATENED, type IucnCode } from "@/lib/records";
 import { SpeciesName } from "../species-name";
 
+/** The answer in a sentence, read out when someone changes the box on their photo. */
+export function answerSummary(result: IdentifyResult) {
+  const names = result.suggestions.map((species) => species.commonName);
+  switch (result.kind) {
+    case "species":
+      return `This looks like ${names[0]}.`;
+    case "genus":
+    case "unsure":
+      return `It could be one of these: ${names.join(", ")}.`;
+    case "none":
+      return "No animal or plant found in the box.";
+    case "offline":
+      return "The AI isn’t available right now.";
+  }
+}
+
+/** Answers with several names, where the person picks the one that looks right. */
+export const choosable = (result: IdentifyResult) =>
+  (result.kind === "genus" || result.kind === "unsure") && result.suggestions.length > 0;
+
 export function IdentifyAnswer({
   result,
+  chosen,
+  onChoose,
   adding,
   onAdd,
   onRetry,
 }: {
   result: IdentifyResult;
+  /** The suggestion picked, when there are several. */
+  chosen?: string;
+  onChoose: (slug: string) => void;
   adding: boolean;
   onAdd: () => void;
   onRetry: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  // Takes screen readers to the answer, and phones down to it.
+  // Takes screen readers to the answer, and phones down to it. Not while someone is
+  // adjusting the box on their photo, which would pull them away from it each time.
   useEffect(() => {
+    if (document.activeElement?.closest("[data-photo-box]")) return;
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: "nearest" });
   }, []);
@@ -100,7 +127,15 @@ export function IdentifyAnswer({
             They’re close relatives, in the genus <span className="binomial">{result.genus}</span>.
             This photo may not be enough to tell them apart.
           </p>
-          <SuggestionList species={suggestions} place={place?.state} />
+          <Choices
+            species={suggestions}
+            chosen={chosen}
+            onChoose={onChoose}
+            place={place?.state}
+            canAdd={!result.abroad}
+            adding={adding}
+            onAdd={onAdd}
+          />
         </>
       )}
       {kind === "unsure" && (
@@ -109,15 +144,23 @@ export function IdentifyAnswer({
           <p className="mt-3 max-w-lg">
             The AI isn’t sure. A closer, sharper photo may help, or one from another side.
           </p>
-          <SuggestionList species={suggestions} place={place?.state} />
+          <Choices
+            species={suggestions}
+            chosen={chosen}
+            onChoose={onChoose}
+            place={place?.state}
+            canAdd={!result.abroad}
+            adding={adding}
+            onAdd={onAdd}
+          />
         </>
       )}
       {kind === "none" && (
         <>
           {title("No animal or plant found")}
           <p className="mt-3 max-w-lg">
-            If there is something in the photo, tap it and the AI will look closer. Otherwise, try
-            one taken from nearer.
+            If there is something in the photo, draw a box around it and the AI will look closer.
+            Otherwise, try one taken from nearer.
           </p>
         </>
       )}
@@ -252,9 +295,116 @@ function Facts({ species }: { species: SuggestedSpecies }) {
 function evidence({ place, date }: IdentifyResult, live: boolean) {
   const when = date ? `, ${formatDate(date.value)}` : "";
   if (place) return `${place.state}${when}, ${live ? "from your camera" : "from the photo"}.`;
-  return live
-    ? "Your phone didn’t share a location, so you’ll mark the spot."
-    : "No location in this photo, so you’ll mark the spot.";
+  if (live) return "Your phone didn’t share where you are, so you’ll mark the spot.";
+  // Phones usually remove the location from photos chosen from the gallery, before any
+  // website gets them, so say what to do next time.
+  return `This photo has no location saved in it, so you’ll mark the spot. Phones often remove it when you choose from the gallery. ${
+    onIPhone()
+      ? "Next time, tap Options in the photo picker and turn on Location."
+      : "Taking the photo in Zetheon records the place for you."
+  }`;
+}
+
+/** iPhones and iPads, including iPads that say they're a Mac. */
+function onIPhone() {
+  return (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1)
+  );
+}
+
+/**
+ * Several names to pick from, the AI's favourite picked to begin with. The one picked
+ * shows how sure the AI is of it and how it's doing in the wild.
+ */
+function Choices({
+  species,
+  chosen,
+  onChoose,
+  place,
+  canAdd,
+  adding,
+  onAdd,
+}: {
+  species: SuggestedSpecies[];
+  chosen?: string;
+  onChoose: (slug: string) => void;
+  place?: string;
+  canAdd: boolean;
+  adding: boolean;
+  onAdd: () => void;
+}) {
+  const group = useId();
+  const picked = species.find((row) => row.slug === chosen) ?? species[0];
+  return (
+    <>
+      <fieldset className="mt-5">
+        <legend className="mb-2 font-medium">Pick the one that looks right</legend>
+        <div className="space-y-2">
+          {species.map((row) => (
+            <label
+              key={row.slug}
+              className="flex cursor-pointer items-center gap-3 rounded-control border border-line p-2 pr-3 hover:border-ink has-checked:border-primary has-checked:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
+            >
+              <input
+                type="radio"
+                name={group}
+                value={row.slug}
+                checked={row.slug === picked.slug}
+                onChange={() => onChoose(row.slug)}
+                className="ml-1 size-5 shrink-0 accent-primary"
+              />
+              {row.photoUrl ? (
+                <Image
+                  src={photoVariant(row.photoUrl, "small")}
+                  alt=""
+                  width={96}
+                  height={72}
+                  unoptimized
+                  className="h-18 w-24 shrink-0 rounded-photo bg-mist object-cover"
+                />
+              ) : (
+                <span className="grid h-18 w-24 shrink-0 place-items-center rounded-photo bg-mist p-2 text-center text-[0.8rem] leading-tight text-soft">
+                  No open photo yet
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block leading-snug font-semibold">
+                  <SpeciesName common={row.commonName} scientific={row.scientificName} />
+                </span>
+                {row.commonName !== row.scientificName && (
+                  <span className="binomial block leading-snug text-soft">
+                    {row.scientificName}
+                  </span>
+                )}
+                {row.newToState && place && (
+                  <span className="type-narrow mt-0.5 block text-[0.95rem] text-soft">
+                    No open records in {place} yet
+                  </span>
+                )}
+              </span>
+              <span className="type-narrow shrink-0 text-soft tabular-nums">
+                {percent(row.chance)}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="mt-5">
+        <Facts species={picked} />
+      </div>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Link href={`/species/${picked.slug}`} className="button-quiet">
+          Detailed info
+        </Link>
+        {canAdd && (
+          <button type="button" className="button-primary" onClick={onAdd} disabled={adding}>
+            {adding ? "One moment" : "Add it to the map"}
+          </button>
+        )}
+      </div>
+    </>
+  );
 }
 
 function SuggestionList({ species, place }: { species: SuggestedSpecies[]; place?: string }) {

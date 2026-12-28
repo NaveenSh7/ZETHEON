@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/map", label: "Map" },
   { href: "/sightings", label: "Sightings" },
   { href: "/species", label: "Species" },
+  { href: "/communities", label: "Communities" },
 ];
 
 export function NavLinks({ pathname, stacked }: { pathname?: string; stacked?: boolean }) {

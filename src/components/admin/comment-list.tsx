@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { adminDeleteComment } from "@/server/admin-actions";
 import type { AdminCommentRow } from "@/server/admin-queries";
+import { plural } from "@/lib/records";
 import { Avatar } from "../avatar";
 import { shortDate } from "./admin-frame";
 
@@ -18,7 +19,7 @@ export function CommentList({ rows }: { rows: AdminCommentRow[] }) {
               {row.displayName}
             </Link>
             <span className="text-soft">
-              on{" "}
+              {row.parentId ? "replied on" : "on"}{" "}
               <Link href={`/admin/sightings/${row.sightingId}`} className="text-link">
                 {row.sightingName ?? "a sighting with no name yet"}
               </Link>
@@ -26,7 +27,11 @@ export function CommentList({ rows }: { rows: AdminCommentRow[] }) {
             </span>
             <form action={adminDeleteComment} className="ml-auto">
               <input type="hidden" name="id" value={row.id} />
-              <button className="text-link text-alert">Delete</button>
+              <button className="text-link text-alert">
+                {row.replies > 0
+                  ? `Delete with ${plural(row.replies, "reply", "replies")}`
+                  : "Delete"}
+              </button>
             </form>
           </div>
           <p className="mt-1 max-w-3xl break-words whitespace-pre-line">{row.body}</p>

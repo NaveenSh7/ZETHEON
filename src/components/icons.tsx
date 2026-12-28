@@ -121,6 +121,22 @@ export const HeartIcon = (props: SVGProps<SVGSVGElement>) => (
 );
 
 /** Two sheets, one on top of the other, for map layers. */
+/** A round speech bubble with its tail at the bottom left. */
+export const CommentIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M7.04 16.34A7 7 0 1 0 3.66 12.96L3 17Z" />
+  </Icon>
+);
+
+/** An eye, crossed out: hidden from the site. */
+export const HiddenIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M2.5 10c1.7-3.1 4.3-4.8 7.5-4.8s5.8 1.7 7.5 4.8c-1.7 3.1-4.3 4.8-7.5 4.8S4.2 13.1 2.5 10Z" />
+    <circle cx="10" cy="10" r="2.2" />
+    <path d="m3.5 3.5 13 13" />
+  </Icon>
+);
+
 export const LayersIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="m10 3 7.500 4L10 11 2.500 7 10 3ZM2.500 10.500 10 14.500l7.500-4M2.500 14 10 18l7.500-4" />
@@ -130,5 +146,41 @@ export const LayersIcon = (props: SVGProps<SVGSVGElement>) => (
 export const FlagIcon = (props: SVGProps<SVGSVGElement>) => (
   <Icon {...props}>
     <path d="M4.5 17.5V3M4.5 3.5h9.300l-2 3.500 2 3.500H4.5" />
+  </Icon>
+);
+
+export const PlayIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M6.500 4.500v11l9-5.500-9-5.500Z" fill="currentColor" />
+  </Icon>
+);
+
+export const PauseIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M7 4.500v11M13 4.500v11" strokeWidth={2.6} />
+  </Icon>
+);
+
+/** A box with an arrow leaving it upwards. */
+export const ShareIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <path d="M10 12.5V3m0 0L6.5 6.5M10 3l3.5 3.5M6 9.5H5a1.5 1.5 0 0 0-1.5 1.5v4.5A1.5 1.5 0 0 0 5 17h10a1.5 1.5 0 0 0 1.5-1.5V11A1.5 1.5 0 0 0 15 9.5h-1" />
+  </Icon>
+);
+
+/** A padlock, for private communities. */
+export const LockIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <rect x="4" y="9" width="12" height="8.5" rx="1.5" />
+    <path d="M6.75 9V6.5a3.25 3.25 0 0 1 6.5 0V9" />
+  </Icon>
+);
+
+/** Two people, for members. */
+export const PeopleIcon = (props: SVGProps<SVGSVGElement>) => (
+  <Icon {...props}>
+    <circle cx="7.5" cy="7" r="2.75" />
+    <path d="M2.5 16.5a5 5 0 0 1 10 0" />
+    <path d="M12.5 4.4a2.75 2.75 0 0 1 0 5.2M14.5 12a5 5 0 0 1 3 4.5" />
   </Icon>
 );

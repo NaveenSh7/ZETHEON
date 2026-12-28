@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { Fragment, Suspense, cache } from "react";
 import { PointsMap } from "@/components/map/points-map";
 import { MonthChart } from "@/components/month-chart";
+import { FilterLink } from "@/components/filter-link";
 import { PhotoCredit } from "@/components/photo-credit";
 import { SightingGrid } from "@/components/sighting-grid";
 import { SpeciesName } from "@/components/species-name";
@@ -22,10 +23,10 @@ export async function generateMetadata({
   return { title: species.commonName, description: species.summary?.slice(0, 160) };
 }
 
-export default function SpeciesDetailPage({ params }: PageProps<"/species/[slug]">) {
+export default function SpeciesDetailPage({ params, searchParams }: PageProps<"/species/[slug]">) {
   return (
     <Suspense fallback={<div className="h-[70dvh] bg-mist" />}>
-      <SpeciesDetail params={params} />
+      <SpeciesDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -76,8 +77,12 @@ function Prose({ text, binomial }: { text: string; binomial: string }) {
   ));
 }
 
-function describeStates(states: string[]) {
-  if (states.length === 0) return "There are no sightings of this species on Zetheon yet.";
+function describeStates(states: string[], open: boolean) {
+  if (states.length === 0) {
+    return open
+      ? "There are no open records of this species yet."
+      : "Nobody has shared a sighting of this species on Zetheon yet.";
+  }
   const named = states.slice(0, 6);
   const rest = states.length - named.length;
   const list =
@@ -89,12 +94,23 @@ function describeStates(states: string[]) {
   return `The records shown here come from ${list}.`;
 }
 
-async function SpeciesDetail({ params }: Pick<PageProps<"/species/[slug]">, "params">) {
+async function SpeciesDetail({
+  params,
+  searchParams,
+}: Pick<PageProps<"/species/[slug]">, "params" | "searchParams">) {
   const { slug } = await params;
+  // Zetheon's own sightings unless someone asks for the open records.
+  const open = (await searchParams).records === "open";
   await connection();
   const species = await loadSpecies(slug);
   if (!species) notFound();
-  const { rows, states } = await getSpeciesRecords(species.id);
+  const records = await getSpeciesRecords(species.id);
+  const rows = records.rows.filter((row) => (row.source === "community") !== open);
+  const states = [...new Set(rows.map((row) => row.state))].sort();
+  const counts = {
+    zetheon: records.rows.filter((row) => row.source === "community").length,
+    open: records.rows.filter((row) => row.source !== "community").length,
+  };
   const monthlyTotal = species.monthlyRecords.reduce((sum, value) => sum + value, 0);
 
   const passages = [
@@ -223,7 +239,20 @@ async function SpeciesDetail({ params }: Pick<PageProps<"/species/[slug]">, "par
           )}
           <div>
             <h2 className="type-wide text-2xl sm:text-3xl">Where it’s recorded</h2>
-            <p className="mt-2 mb-4 text-soft">{describeStates(states)}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <FilterLink href={`/species/${species.slug}`} active={!open}>
+                Shared on Zetheon ({counts.zetheon})
+              </FilterLink>
+              <FilterLink href={`/species/${species.slug}?records=open`} active={open}>
+                Open records ({counts.open})
+              </FilterLink>
+            </div>
+            <p className="mt-3 mb-4 text-soft">{describeStates(states, open)}</p>
+            {rows.length === 0 && !open && (
+              <Link href="/identify" className="button-primary">
+                Identify a photo
+              </Link>
+            )}
             {rows.length > 0 && (
               <>
                 <PointsMap
@@ -238,8 +267,11 @@ async function SpeciesDetail({ params }: Pick<PageProps<"/species/[slug]">, "par
                   }))}
                 />
                 <p className="mt-3">
-                  {/* All records, like the map above. The full map starts with Zetheon's own. */}
-                  <Link className="text-link" href={`/map?species=${species.slug}&source=all`}>
+                  {/* The same records as the map above. */}
+                  <Link
+                    className="text-link"
+                    href={`/map?species=${species.slug}${open ? "&source=open" : ""}`}
+                  >
                     Open on the full map
                   </Link>
                 </p>
@@ -250,7 +282,9 @@ async function SpeciesDetail({ params }: Pick<PageProps<"/species/[slug]">, "par
 
         {rows.length > 0 && (
           <section>
-            <h2 className="type-wide mb-6 text-2xl sm:text-3xl">Sightings</h2>
+            <h2 className="type-wide mb-6 text-2xl sm:text-3xl">
+              {open ? "Open records" : "Shared on Zetheon"}
+            </h2>
             <SightingGrid rows={rows.slice(0, 12)} />
           </section>
         )}

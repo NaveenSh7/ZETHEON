@@ -4,10 +4,16 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { LivingMap } from "@/components/home/living-map";
+import { TopContributors, TopContributorsSkeleton } from "@/components/home/top-contributors";
 import { CameraIcon } from "@/components/icons";
 import { GridSkeleton, SightingGrid } from "@/components/sighting-grid";
 import { FRAME_HEIGHT, FRAME_WIDTH, project } from "@/lib/projection";
-import { latestCommunitySightings, listSightings, seasonalSpecies } from "@/server/queries";
+import {
+  latestCommunitySightings,
+  listSightings,
+  seasonalSpecies,
+  zetheonByMonth,
+} from "@/server/queries";
 
 const rings = JSON.parse(
   readFileSync(path.join(process.cwd(), "public", "geo", "india-outline.json"), "utf8"),
@@ -62,6 +68,9 @@ export default function HomePage() {
         <Suspense fallback={<GridSkeleton count={4} />}>
           <Recent />
         </Suspense>
+        <Suspense fallback={<TopContributorsSkeleton />}>
+          <TopContributors />
+        </Suspense>
         <section className="grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <h2 className="type-wide text-[1.7rem] sm:text-4xl">Every record says how sure it is</h2>
           <div className="max-w-2xl space-y-4 text-lg">
@@ -75,7 +84,7 @@ export default function HomePage() {
               one can lead poachers to them.
             </p>
             <p>
-              <Link href="/about" className="text-link">
+              <Link href="/about/records" className="text-link">
                 How records work
               </Link>
             </p>
@@ -88,14 +97,14 @@ export default function HomePage() {
 
 async function Hero() {
   await connection();
-  const seasonal = await seasonalSpecies();
+  const [seasonal, zetheon] = await Promise.all([seasonalSpecies(), zetheonByMonth()]);
   const currentMonth = Number(
     new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", month: "numeric" }).format(
       new Date(),
     ),
   );
   return (
-    <LivingMap outline={outline} seasonal={seasonal} currentMonth={currentMonth}>
+    <LivingMap outline={outline} seasonal={seasonal} zetheon={zetheon} currentMonth={currentMonth}>
       <Intro />
     </LivingMap>
   );

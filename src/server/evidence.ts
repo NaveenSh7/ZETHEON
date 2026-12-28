@@ -35,15 +35,45 @@ function toDegrees(parts: unknown, ref: unknown, negative: string) {
   return String(ref).toUpperCase().startsWith(negative) ? -value : value;
 }
 
+/**
+ * XMP writes a coordinate as "12,58,12N" or "12,58.2N". Some apps and editors keep the
+ * location only there.
+ */
+function xmpDegrees(xmp: string, name: string) {
+  const match =
+    xmp.match(new RegExp(`exif:${name}="([^"]+)"`)) ??
+    xmp.match(new RegExp(`<exif:${name}>([^<]+)</exif:${name}>`));
+  const parts = match?.[1]
+    .trim()
+    .match(/^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?))?\s*([NSEW])$/i);
+  if (!parts) return null;
+  const value = Number(parts[1]) + Number(parts[2]) / 60 + Number(parts[3] ?? 0) / 3600;
+  return /[SW]/i.test(parts[4]) ? -value : value;
+}
+
+function xmpDate(xmp: string) {
+  for (const name of ["exif:DateTimeOriginal", "photoshop:DateCreated", "xmp:CreateDate"]) {
+    const match =
+      xmp.match(new RegExp(`${name}="(\\d{4}-\\d{2}-\\d{2})`)) ??
+      xmp.match(new RegExp(`<${name}>(\\d{4}-\\d{2}-\\d{2})`));
+    if (match) return match[1];
+  }
+  return null;
+}
+
 export async function readCameraData(photo: Buffer): Promise<CameraData> {
   const nothing: CameraData = { point: null, date: null, found: false };
   try {
-    const { exif } = await sharp(photo).metadata();
-    if (!exif) return nothing;
-    const { GPSInfo: gps, Photo: details } = exifReader(exif);
+    const { exif, xmp: xmpData } = await sharp(photo).metadata();
+    if (!exif && !xmpData) return nothing;
+    const { GPSInfo: gps, Photo: details } = exif ? exifReader(exif) : {};
+    const xmp = xmpData?.toString("utf8") ?? "";
 
-    const lat = toDegrees(gps?.GPSLatitude, gps?.GPSLatitudeRef, "S");
-    const lng = toDegrees(gps?.GPSLongitude, gps?.GPSLongitudeRef, "W");
+    // The camera data first, then XMP for photos whose app only wrote it there.
+    const lat =
+      toDegrees(gps?.GPSLatitude, gps?.GPSLatitudeRef, "S") ?? xmpDegrees(xmp, "GPSLatitude");
+    const lng =
+      toDegrees(gps?.GPSLongitude, gps?.GPSLongitudeRef, "W") ?? xmpDegrees(xmp, "GPSLongitude");
     const valid =
       lat !== null &&
       lng !== null &&
@@ -57,11 +87,11 @@ export async function readCameraData(photo: Buffer): Promise<CameraData> {
     const date =
       taken instanceof Date && !Number.isNaN(taken.getTime())
         ? taken.toISOString().slice(0, 10)
-        : null;
+        : xmpDate(xmp);
     return {
       point: valid ? { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) } : null,
       date: date && date >= EARLIEST_CAMERA_DATE && date <= todayInIndia() ? date : null,
-      found: Boolean(gps || details),
+      found: Boolean(gps || details || lat !== null || xmpDate(xmp)),
     };
   } catch {
     return nothing;

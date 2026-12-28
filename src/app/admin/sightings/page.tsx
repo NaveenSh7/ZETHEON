@@ -7,7 +7,12 @@ import { AdminFrame, Pager, firstParam, pageNumber } from "@/components/admin/ad
 import { SightingList } from "@/components/admin/sighting-list";
 import { STATUS, type SightingStatus } from "@/lib/records";
 import { requireAdmin } from "@/server/admin";
-import { ADMIN_PAGE_SIZE, adminSightings, type SourceFilter } from "@/server/admin-queries";
+import {
+  ADMIN_PAGE_SIZE,
+  adminSightings,
+  type SourceFilter,
+  type VisibilityFilter,
+} from "@/server/admin-queries";
 
 export const metadata: Metadata = { title: "Sightings" };
 
@@ -18,6 +23,11 @@ const SOURCES: [SourceFilter, string][] = [
 ];
 
 const STATUSES = Object.keys(STATUS) as SightingStatus[];
+
+const VISIBILITY: [VisibilityFilter, string][] = [
+  ["shown", "Shown on the site"],
+  ["hidden", "Hidden"],
+];
 
 export default function AdminSightingsPage({ searchParams }: PageProps<"/admin/sightings">) {
   return (
@@ -38,6 +48,7 @@ async function Sightings({ searchParams }: Pick<PageProps<"/admin/sightings">, "
       ? (rawStatus as SightingStatus | "waiting")
       : undefined;
   const user = firstParam(params.user)?.toLowerCase();
+  const visibility = VISIBILITY.find(([id]) => id === firstParam(params.visibility))?.[0];
   const page = pageNumber(firstParam(params.page));
 
   const link = (change: { page?: number }) => {
@@ -45,20 +56,33 @@ async function Sightings({ searchParams }: Pick<PageProps<"/admin/sightings">, "
     if (q) query.set("q", q);
     if (source !== "community") query.set("source", source);
     if (status) query.set("status", status);
+    if (visibility) query.set("visibility", visibility);
     if (user) query.set("user", user);
     if (change.page && change.page > 1) query.set("page", String(change.page));
     return query.size > 0 ? `/admin/sightings?${query}` : "/admin/sightings";
   };
   await requireAdmin(link({ page }));
 
-  const { rows, total } = await adminSightings({ q, source, status, username: user, page });
-  const filtered = Boolean(q || status || user || source !== "community");
+  const { rows, total } = await adminSightings({
+    q,
+    source,
+    status,
+    visibility,
+    username: user,
+    page,
+  });
+  const filtered = Boolean(q || status || visibility || user || source !== "community");
 
   return (
     <AdminFrame
       current="sightings"
       title="Sightings"
-      intro={<p>Search, edit or delete any sighting. Tick several to delete them together.</p>}
+      intro={
+        <p>
+          Search, edit, hide or delete any sighting. Hidden ones stay in the database but are off
+          the site. Tick several to hide or delete them together.
+        </p>
+      }
     >
       <Form action="/admin/sightings" className="mb-6 flex flex-wrap items-end gap-3">
         {user && <input type="hidden" name="user" value={user} />}
@@ -94,6 +118,17 @@ async function Sightings({ searchParams }: Pick<PageProps<"/admin/sightings">, "
             ))}
           </select>
         </label>
+        <label className="flex-[1_1_11rem]">
+          <span className="mb-1.5 block font-medium">Shown or hidden</span>
+          <select name="visibility" defaultValue={visibility ?? ""} className="field">
+            <option value="">Either</option>
+            {VISIBILITY.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button className="button-primary">Search</button>
         {filtered && (
           <Link href="/admin/sightings" className="text-link py-3">
@@ -113,7 +148,7 @@ async function Sightings({ searchParams }: Pick<PageProps<"/admin/sightings">, "
       )}
 
       {rows.length > 0 ? (
-        <SightingList rows={rows} selectable />
+        <SightingList rows={rows} selectable bulk={visibility === "hidden" ? "show" : "hide"} />
       ) : (
         <div className="border-y border-line py-10">
           <p className="text-xl font-semibold">No sightings match</p>

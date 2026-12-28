@@ -2,13 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { SpeciesPicker, type PickerOption } from "@/components/species-picker";
-import {
-  addComment,
-  deleteSighting,
-  suggestIdentification,
-  type FormState,
-} from "@/server/actions";
-import { FormError, TextArea, TextField } from "./fields";
+import { deleteSighting, suggestIdentification, type FormState } from "@/server/actions";
+import { FormError, TextField } from "./fields";
 
 const start: FormState = {};
 
@@ -42,27 +37,6 @@ export function IdentifyForm({
       />
       <button className="button-primary" disabled={pending || !chosen}>
         {pending ? "Saving" : current ? "Update suggestion" : "Suggest this name"}
-      </button>
-    </form>
-  );
-}
-
-export function CommentForm({ sightingId }: { sightingId: string }) {
-  const [state, action, pending] = useActionState(addComment, start);
-  return (
-    <form action={action} className="space-y-3">
-      <FormError>{state.errors?.form}</FormError>
-      <input type="hidden" name="sightingId" value={sightingId} />
-      <TextArea
-        label="Add a comment"
-        name="body"
-        rows={3}
-        maxLength={2000}
-        defaultValue={state.values?.body}
-        error={state.errors?.body}
-      />
-      <button className="button-quiet" disabled={pending}>
-        {pending ? "Posting" : "Post comment"}
       </button>
     </form>
   );

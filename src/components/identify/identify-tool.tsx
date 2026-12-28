@@ -20,13 +20,24 @@ import {
   type IdentifyResult,
 } from "@/lib/identify";
 import { ADD_SIGHTING } from "@/lib/paths";
+import { isHeic, PreviewProblem, showablePhoto } from "@/lib/photo-preview";
 import { CameraIcon, GalleryIcon } from "../icons";
 import { Camera, type LivePosition } from "./camera";
-import { IdentifyAnswer, NextStep } from "./identify-answer";
+import { IdentifyAnswer, NextStep, answerSummary, choosable } from "./identify-answer";
 import { PhotoToTap } from "./photo-to-tap";
 
-/** The photo being looked at, and what the camera recorded if it was taken here. */
-type Shot = { photo: File; preview: string; live: { position: LivePosition | null } | null };
+/**
+ * The photo being looked at, and what the camera recorded if it was taken here. The preview
+ * is null while an iPhone photo is still being turned into something the browser can show.
+ */
+type Shot = {
+  photo: File;
+  preview: string | null;
+  live: { position: LivePosition | null } | null;
+};
+
+/** What's shown for a photo that couldn't be shown as it is. */
+type Converted = { photo: File; blob: Blob; url: string } | { photo: File; failed: true };
 
 type Stage =
   | { name: "start" }
@@ -45,6 +56,8 @@ async function identify({ photo, live }: Shot, focus: Focus | null, signal: Abor
   if (focus) {
     body.set("focusX", focus.x.toFixed(4));
     body.set("focusY", focus.y.toFixed(4));
+    body.set("focusWidth", focus.width.toFixed(4));
+    body.set("focusHeight", focus.height.toFixed(4));
   }
   const response = await fetch("/api/identify", { method: "POST", body, signal });
   const answer = (await response.json().catch(() => null)) as IdentifyResult | IdentifyError | null;
@@ -64,6 +77,9 @@ export function IdentifyTool() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** The suggestion picked from several, for the answer it belongs to. */
+  const [picked, setPicked] = useState<{ ticket: string; slug: string } | null>(null);
+  const [converted, setConverted] = useState<Converted | null>(null);
   const request = useRef<AbortController | null>(null);
 
   // Wakes the AI if its server has gone to sleep, while the person picks a photo.
@@ -110,27 +126,58 @@ export function IdentifyTool() {
     }
   };
 
+  const forget = () => {
+    if (stage.name !== "start" && stage.shot.preview) URL.revokeObjectURL(stage.shot.preview);
+    if (converted && "url" in converted) URL.revokeObjectURL(converted.url);
+    setConverted(null);
+  };
+
   const begin = (photo: File, live: Shot["live"]) => {
     if (photo.size > MAX_PHOTO_BYTES) {
       setProblem(`That photo is over ${MAX_PHOTO_LABEL}. Choose a smaller one.`);
       return;
     }
-    if (stage.name !== "start") URL.revokeObjectURL(stage.shot.preview);
-    void look({ photo, preview: URL.createObjectURL(photo), live }, null);
+    forget();
+    const heic = isHeic(photo);
+    void look({ photo, preview: heic ? null : URL.createObjectURL(photo), live }, null);
+    // The AI starts looking while the photo is made ready to show.
+    if (heic) {
+      showablePhoto(photo).then(
+        (blob) => setConverted({ photo, blob, url: URL.createObjectURL(blob) }),
+        (error) => {
+          setConverted({ photo, failed: true });
+          if (error instanceof PreviewProblem) setProblem(error.message);
+        },
+      );
+    }
   };
 
   const startOver = () => {
     request.current?.abort();
-    if (stage.name !== "start") URL.revokeObjectURL(stage.shot.preview);
+    forget();
     setProblem(null);
     setStage({ name: "start" });
   };
+
+  const shown = stage.name === "start" ? null : stage.shot;
+  const conversion = shown && converted?.photo === shown.photo ? converted : null;
+  const preview = shown?.preview ?? (conversion && "url" in conversion ? conversion.url : null);
+
+  // When the AI gives several names, the first is picked until the person picks another.
+  const chosen =
+    stage.name === "answered" && choosable(stage.result)
+      ? picked?.ticket === stage.result.ticket
+        ? picked.slug
+        : stage.result.suggestions[0]?.slug
+      : undefined;
 
   const add = async () => {
     if (stage.name !== "answered") return;
     setAdding(true);
     try {
-      await saveDraft(stage.shot.photo, stage.result);
+      // A photo this browser can't show keeps what was shown for it.
+      const kept = conversion && "blob" in conversion && conversion.blob !== stage.shot.photo;
+      await saveDraft(stage.shot.photo, stage.result, chosen, kept ? conversion.blob : undefined);
       startTransition(() => router.push(ADD_SIGHTING));
     } catch {
       setAdding(false);
@@ -166,14 +213,22 @@ export function IdentifyTool() {
         // on phones it follows the answer.
         <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
           <div className="lg:col-start-1 lg:row-start-1">
-            <PhotoToTap
-              src={stage.shot.preview}
-              focus={stage.focus}
-              busy={stage.name === "looking"}
-              hint={stage.name === "looking" || stage.result.kind !== "offline"}
-              onTap={(focus) => void look(stage.shot, focus)}
-              onWhole={() => void look(stage.shot, null)}
-            />
+            {/* Focus stays on the photo while the box changes, so the answer is read out. */}
+            <p aria-live="polite" className="sr-only">
+              {stage.name === "answered" && stage.focus ? answerSummary(stage.result) : ""}
+            </p>
+            {preview ? (
+              <PhotoToTap
+                src={preview}
+                focus={stage.focus}
+                busy={stage.name === "looking"}
+                hint={stage.name === "looking" || stage.result.kind !== "offline"}
+                onTap={(focus) => void look(stage.shot, focus)}
+                onWhole={() => void look(stage.shot, null)}
+              />
+            ) : (
+              <PhotoPending failed={conversion !== null && "failed" in conversion} />
+            )}
           </div>
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {stage.name === "looking" ? (
@@ -182,6 +237,8 @@ export function IdentifyTool() {
               <IdentifyAnswer
                 key={stage.result.ticket}
                 result={stage.result}
+                chosen={chosen}
+                onChoose={(slug) => setPicked({ ticket: stage.result.ticket, slug })}
                 adding={adding}
                 onAdd={add}
                 onRetry={() => void look(stage.shot, stage.focus)}
@@ -253,6 +310,20 @@ function Start({ onCamera, onFile }: { onCamera: () => void; onFile: (file: File
         unless you add it to the map.
       </p>
       <p className="mt-2 hidden max-w-xl text-white/85 lg:block">You can also drop a photo here.</p>
+    </div>
+  );
+}
+
+/** In place of a photo the browser can't show yet. */
+function PhotoPending({ failed }: { failed: boolean }) {
+  return (
+    <div
+      role="status"
+      className="flex aspect-[4/3] w-full items-center justify-center rounded-photo bg-mist px-6 text-center text-soft"
+    >
+      {failed
+        ? "This photo can’t be shown here, but the AI can still look at it."
+        : "Getting your photo ready to show…"}
     </div>
   );
 }

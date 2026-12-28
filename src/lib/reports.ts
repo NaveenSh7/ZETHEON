@@ -19,3 +19,6 @@ export const REPORT_REASON_IDS = REPORT_REASONS.map((reason) => reason.id) as [
 export function reportReasonLabel(id: string) {
   return REPORT_REASONS.find((reason) => reason.id === id)?.label ?? "Something else";
 }
+
+/** The note the team can leave when hiding a sighting, for the person who shared it. */
+export const HIDE_REASON_MAX = 300;

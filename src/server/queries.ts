@@ -16,6 +16,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db, tables } from "./db";
+import { qualified, savedOrder } from "./db/qualified";
 import { THREATENED, type GroupId, type SightingStatus } from "@/lib/records";
 
 const { comments, identifications, likes, sightings, species, users } = tables;
@@ -47,10 +48,18 @@ const publicSighting = {
   displayName: users.displayName,
   avatarUrl: users.avatarUrl,
   likes:
-    sql<number>`(select count(*) from ${likes} where ${likes.sightingId} = ${sightings.id})`.mapWith(
+    sql<number>`(select count(*) from ${likes} where ${qualified(likes.sightingId)} = ${qualified(sightings.id)})`.mapWith(
       Number,
     ),
+  comments:
+    sql<number>`(select count(*) from ${comments} where ${qualified(comments.sightingId)} = ${qualified(sightings.id)})`.mapWith(
+      Number,
+    ),
+  hidden: sql<boolean>`${sightings.hiddenAt} is not null`.mapWith(Boolean),
 };
+
+/** Sightings the team hasn't hidden. Every public list and map uses only these. */
+const visible = isNull(sightings.hiddenAt);
 
 export type SightingSummary = {
   id: string;
@@ -75,6 +84,9 @@ export type SightingSummary = {
   displayName: string | null;
   avatarUrl: string | null;
   likes: number;
+  comments: number;
+  /** Hidden by the team. Only ever true in lists shown to the person who shared it. */
+  hidden: boolean;
 };
 
 /** A place name can give away a protected location, so it is dropped with it. */
@@ -82,13 +94,14 @@ function redact<T extends SightingSummary>(row: T): T {
   return row.approximate ? { ...row, placeName: null } : row;
 }
 
-function selectSightings(where?: SQL) {
+/** Leaves out hidden sightings unless asked, which is only for their owner. */
+function selectSightings(where?: SQL, options: { withHidden?: boolean } = {}) {
   return db
     .select(publicSighting)
     .from(sightings)
     .leftJoin(species, eq(species.id, sightings.speciesId))
     .leftJoin(users, eq(users.id, sightings.userId))
-    .where(where)
+    .where(options.withHidden ? where : and(visible, where))
     .$dynamic();
 }
 
@@ -117,7 +130,7 @@ export async function listSightings(options: {
       .select({ total: count() })
       .from(sightings)
       .leftJoin(species, eq(species.id, sightings.speciesId))
-      .where(where),
+      .where(and(visible, where)),
   ]);
   return { rows: rows.map(redact), total };
 }
@@ -157,6 +170,9 @@ export async function sightingsToIdentify(limit: number): Promise<SightingSummar
   return rows.map(redact);
 }
 
+/**
+ * One sighting, hidden or not: the page shows a hidden one only to the person who shared it.
+ */
 export async function getSighting(id: string) {
   const [row] = await db
     .select({
@@ -167,6 +183,7 @@ export async function getSighting(id: string) {
       aiSuggestions: sightings.aiSuggestions,
       placeEvidence: sightings.placeEvidence,
       dateEvidence: sightings.dateEvidence,
+      hiddenReason: sightings.hiddenReason,
     })
     .from(sightings)
     .leftJoin(species, eq(species.id, sightings.speciesId))
@@ -211,10 +228,12 @@ export async function getIdentifications(sightingId: string) {
     .orderBy(asc(identifications.createdAt), asc(identifications.id));
 }
 
+/** Oldest first. Replies have the id of the comment that starts their thread. */
 export async function getComments(sightingId: string) {
   return db
     .select({
       id: comments.id,
+      parentId: comments.parentId,
       body: comments.body,
       createdAt: comments.createdAt,
       userId: users.id,
@@ -225,7 +244,17 @@ export async function getComments(sightingId: string) {
     .from(comments)
     .innerJoin(users, eq(users.id, comments.userId))
     .where(eq(comments.sightingId, sightingId))
-    .orderBy(asc(comments.createdAt), asc(comments.id));
+    .orderBy(asc(comments.createdAt), asc(savedOrder(comments)));
+}
+
+/** Which of these usernames belong to someone, so @mentions of them can link. */
+export async function existingUsernames(names: string[]) {
+  if (names.length === 0) return [];
+  const rows = await db
+    .select({ username: users.username })
+    .from(users)
+    .where(inArray(users.username, [...new Set(names)]));
+  return rows.map((row) => row.username);
 }
 
 /** The AI's guesses for a sighting, with their names. */
@@ -358,7 +387,7 @@ export async function getSpeciesRecords(speciesId: number) {
     db
       .selectDistinct({ state: sightings.state })
       .from(sightings)
-      .where(ofSpecies)
+      .where(and(visible, ofSpecies))
       .orderBy(asc(sightings.state)),
   ]);
   return { rows: rows.map(redact), states: states.map((row) => row.state) };
@@ -417,6 +446,54 @@ export async function seasonalSpecies() {
 
 export type SeasonalSpecies = Awaited<ReturnType<typeof seasonalSpecies>>;
 
+/**
+ * The species people have shared on Zetheon, the most seen first: from every month, and from
+ * each month on its own. Pictured by the species' own photo, or failing that the newest one
+ * someone shared.
+ */
+export async function zetheonByMonth() {
+  const rows = await db
+    .select({
+      month: sightings.month,
+      slug: species.slug,
+      commonName: species.commonName,
+      speciesPhoto: species.photoUrl,
+      sightingPhoto: sightings.photoUrl,
+    })
+    .from(sightings)
+    .innerJoin(species, eq(species.id, sightings.speciesId))
+    .where(and(visible, eq(sightings.source, "community")))
+    .orderBy(desc(sightings.observedOn), desc(sightings.createdAt));
+
+  const tally = (month: number | null) => {
+    const seen = new Map<
+      string,
+      { slug: string; commonName: string; photoUrl: string; count: number }
+    >();
+    for (const row of rows) {
+      if (month !== null && row.month !== month) continue;
+      const found = seen.get(row.slug);
+      if (found) found.count += 1;
+      else
+        seen.set(row.slug, {
+          slug: row.slug,
+          commonName: row.commonName,
+          photoUrl: row.speciesPhoto ?? row.sightingPhoto,
+          count: 1,
+        });
+    }
+    return [...seen.values()]
+      .sort((a, b) => b.count - a.count || a.commonName.localeCompare(b.commonName))
+      .slice(0, SEASONAL_PER_MONTH);
+  };
+  return {
+    allYear: tally(null),
+    months: Array.from({ length: 12 }, (_, index) => tally(index + 1)),
+  };
+}
+
+export type ZetheonMonths = Awaited<ReturnType<typeof zetheonByMonth>>;
+
 /** Species whose names contain every word typed, the most recorded in India first. */
 export async function searchSpeciesNames(q: string) {
   const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
@@ -449,7 +526,8 @@ export const toPickerOption = (row: {
   detail: row.scientificName === row.commonName ? undefined : row.scientificName,
 });
 
-export async function getProfile(username: string) {
+/** A person's profile. They see their own hidden sightings too; nobody else does. */
+export async function getProfile(username: string, viewerId: string | null) {
   const [user] = await db
     .select({
       id: users.id,
@@ -469,14 +547,18 @@ export async function getProfile(username: string) {
 
   const owner = alias(sightings, "owner");
   const [rows, [{ helped }]] = await Promise.all([
-    selectSightings(eq(sightings.userId, user.id)).orderBy(desc(sightings.createdAt)),
+    selectSightings(eq(sightings.userId, user.id), { withHidden: viewerId === user.id }).orderBy(
+      desc(sightings.createdAt),
+    ),
     db
       .select({ helped: count() })
       .from(identifications)
       .innerJoin(owner, eq(owner.id, identifications.sightingId))
       .where(and(eq(identifications.userId, user.id), ne(owner.userId, user.id))),
   ]);
-  const speciesSeen = new Set(rows.flatMap((row) => row.speciesSlug ?? [])).size;
+  const speciesSeen = new Set(
+    rows.flatMap((row) => (row.hidden || !row.speciesSlug ? [] : [row.speciesSlug])),
+  ).size;
   return {
     user: { ...shown, email: showEmail ? email : null },
     rows: rows.map(redact),
@@ -539,7 +621,9 @@ export async function mapData() {
         photo: species.photoUrl,
       })
       .from(species)
-      .where(inArray(species.id, db.select({ id: sightings.speciesId }).from(sightings)))
+      .where(
+        inArray(species.id, db.select({ id: sightings.speciesId }).from(sightings).where(visible)),
+      )
       .orderBy(asc(species.commonName)),
     db
       .select({
@@ -554,6 +638,7 @@ export async function mapData() {
         source: sightings.source,
       })
       .from(sightings)
+      .where(visible)
       .orderBy(asc(sightings.source)),
   ]);
 
@@ -581,3 +666,30 @@ export async function mapData() {
 }
 
 export type MapData = Awaited<ReturnType<typeof mapData>>;
+
+/**
+ * The people who have done the most: sightings shared that are on the site, plus names
+ * suggested for other people's sightings, as counted on their profiles.
+ */
+export async function topContributors(limit = 6) {
+  const shared = sql<number>`(select count(*) from ${sightings} where ${qualified(sightings.userId)} = ${qualified(users.id)} and ${qualified(sightings.hiddenAt)} is null)`;
+  const speciesSeen = sql<number>`(select count(distinct ${qualified(sightings.speciesId)}) from ${sightings} where ${qualified(sightings.userId)} = ${qualified(users.id)} and ${qualified(sightings.hiddenAt)} is null)`;
+  const helped = sql<number>`(select count(*) from identifications as given join sightings as theirs on theirs.id = given.sighting_id where given.user_id = ${qualified(users.id)} and theirs.user_id <> ${qualified(users.id)})`;
+  const total = sql`${shared} + ${helped}`;
+  return db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      avatarUrl: users.avatarUrl,
+      shared: shared.mapWith(Number),
+      species: speciesSeen.mapWith(Number),
+      helped: helped.mapWith(Number),
+    })
+    .from(users)
+    .where(sql`${total} > 0`)
+    .orderBy(desc(total), desc(shared), asc(users.displayName), asc(users.id))
+    .limit(limit);
+}
+
+export type Contributor = Awaited<ReturnType<typeof topContributors>>[number];

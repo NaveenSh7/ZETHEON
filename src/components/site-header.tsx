@@ -136,8 +136,9 @@ export function SiteHeader() {
           </Suspense>
           <Link href="/identify" className="button-primary px-3 py-2.5 whitespace-nowrap sm:px-4">
             <CameraIcon className="size-5" />
-            <span className="hidden sm:inline">Identify a photo</span>
-            <span className="sm:hidden">Identify</span>
+            {/* Tablets are short of room once all the links are showing. */}
+            <span className="hidden lg:inline">Identify a photo</span>
+            <span className="lg:hidden">Identify</span>
           </Link>
         </div>
       </div>

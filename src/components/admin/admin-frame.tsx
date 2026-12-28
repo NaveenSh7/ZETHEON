@@ -10,6 +10,7 @@ const TABS = [
   { id: "sightings", href: "/admin/sightings", label: "Sightings" },
   { id: "people", href: "/admin/people", label: "People" },
   { id: "comments", href: "/admin/comments", label: "Comments" },
+  { id: "communities", href: "/admin/communities", label: "Communities" },
 ] as const;
 
 export type AdminTab = (typeof TABS)[number]["id"];

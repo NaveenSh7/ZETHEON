@@ -43,6 +43,27 @@
       "when": 1797883435149,
       "tag": "0005_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798105674392,
+      "tag": "0006_comment_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798108850242,
+      "tag": "0007_hidden_sightings",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798451583718,
+      "tag": "0008_communities",
+      "breakpoints": true
     }
   ]
 }

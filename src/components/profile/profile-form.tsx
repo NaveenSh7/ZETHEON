@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { PHOTO_TYPES } from "@/lib/identify";
+import { showablePhoto } from "@/lib/photo-preview";
 import { updateProfile, type FormState } from "@/server/actions";
 import { Avatar } from "../avatar";
 import { FormError, TextArea, TextField } from "../forms/fields";
@@ -29,9 +30,17 @@ export function ProfileForm({
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
+  const chosen = useRef<File | null>(null);
   const choose = (file: File | undefined) => {
-    setPreview(file ? URL.createObjectURL(file) : null);
+    chosen.current = file ?? null;
+    setPreview(null);
     setRemoving(false);
+    if (!file) return;
+    // An iPhone photo may need the server's help to show here. It's saved either way.
+    showablePhoto(file).then(
+      (shown) => chosen.current === file && setPreview(URL.createObjectURL(shown)),
+      () => {},
+    );
   };
   const shownPhoto = preview ?? (removing ? null : avatarUrl);
 

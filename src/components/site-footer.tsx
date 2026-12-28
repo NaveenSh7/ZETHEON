@@ -18,16 +18,26 @@ export function SiteFooter() {
         <ul className="flex flex-wrap gap-x-6 gap-y-2">
           <li>
             <Link className="text-link" href="/about">
+              About us
+            </Link>
+          </li>
+          <li>
+            <Link className="text-link" href="/about#contact">
+              Contact
+            </Link>
+          </li>
+          <li>
+            <Link className="text-link" href="/about/records">
               How records work
             </Link>
           </li>
           <li>
-            <Link className="text-link" href="/about#locations">
+            <Link className="text-link" href="/about/records#locations">
               Location privacy
             </Link>
           </li>
           <li>
-            <Link className="text-link" href="/about#sources">
+            <Link className="text-link" href="/about/records#sources">
               Sources and licences
             </Link>
           </li>

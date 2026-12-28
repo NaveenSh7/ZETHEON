@@ -6,7 +6,8 @@ import { plural } from "@/lib/records";
 import { setLike } from "@/server/actions";
 import { HeartIcon } from "./icons";
 
-const SHAPE =
+/** Shared with the comments button beside it. */
+export const SHAPE =
   "inline-flex items-center gap-2 rounded-full border px-4 py-2 font-semibold leading-none";
 
 /**

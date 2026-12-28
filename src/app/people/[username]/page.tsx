@@ -17,7 +17,7 @@ const loadProfile = cache(getProfile);
 export async function generateMetadata({
   params,
 }: PageProps<"/people/[username]">): Promise<Metadata> {
-  const profile = await loadProfile((await params).username);
+  const profile = await loadProfile((await params).username, null);
   return { title: profile?.user.displayName ?? "Person not found" };
 }
 
@@ -43,10 +43,12 @@ async function Profile({
 }: Pick<PageProps<"/people/[username]">, "params" | "searchParams">) {
   const [{ username }, { tab }] = await Promise.all([params, searchParams]);
   await connection();
-  const profile = await loadProfile(username);
-  if (!profile) notFound();
   const viewer = await getViewer();
+  const profile = await loadProfile(username, viewer?.id ?? null);
+  if (!profile) notFound();
   const { user, rows, speciesSeen, helped } = profile;
+  // The count is what everyone sees. Hidden ones are only listed for their owner.
+  const shared = rows.filter((row) => !row.hidden).length;
   const own = viewer?.id === user.id;
   const settings = own && tab === "settings" ? await getOwnSettings(user.id) : null;
   const base = `/people/${user.username}`;
@@ -84,7 +86,7 @@ async function Profile({
           </p>
         </div>
         <dl className="col-span-2 grid max-w-xl grid-cols-3 gap-2 self-end sm:col-span-1 sm:col-start-2 lg:gap-3">
-          <Stat value={rows.length} label={rows.length === 1 ? "sighting" : "sightings"} />
+          <Stat value={shared} label={shared === 1 ? "sighting" : "sightings"} />
           <Stat value={speciesSeen} label="species" />
           <Stat value={helped} label="helped identify" />
         </dl>

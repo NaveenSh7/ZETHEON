@@ -292,6 +292,16 @@
   }
 }
 
+/* Fills the month button while the year plays on the home page map. */
+@keyframes month-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 /* The bar shown while a photo is being identified. */
 @keyframes sweep {
   from {

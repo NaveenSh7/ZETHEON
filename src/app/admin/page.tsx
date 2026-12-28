@@ -86,6 +86,16 @@ async function Overview() {
           href="/admin/sightings?source=inaturalist"
         />
       </dl>
+      {totals.hidden > 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-soft">
+          {totals.hidden === 1
+            ? "1 sighting is hidden: kept in the database, but off the site."
+            : `${totals.hidden.toLocaleString("en-IN")} sightings are hidden: kept in the database, but off the site.`}
+          <Link href="/admin/sightings?source=all&visibility=hidden" className="text-link">
+            See hidden sightings
+          </Link>
+        </p>
+      )}
 
       <div className="mt-12 grid gap-x-12 gap-y-12 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Section

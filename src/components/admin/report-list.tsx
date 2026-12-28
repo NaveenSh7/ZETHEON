@@ -11,7 +11,8 @@ import {
 import type { AdminReport, AdminSightingRow, ReportFilter } from "@/server/admin-queries";
 import { Avatar } from "../avatar";
 import { StatusBadge } from "../status-badge";
-import { ConfirmAction, SubmitButton } from "./admin-controls";
+import { ConfirmAction, HideSighting, SubmitButton } from "./admin-controls";
+import { HiddenBadge } from "./sighting-list";
 import { shortDate } from "./admin-frame";
 
 /** Each reported sighting, what people said about it, and what can be done. */
@@ -50,11 +51,14 @@ export function ReportedSightings({
                       {name}
                     </Link>
                   </h2>
-                  <Link href={`/sightings/${sighting.id}`} className="text-link text-[0.95rem]">
-                    View public page
-                  </Link>
+                  {!sighting.hiddenAt && (
+                    <Link href={`/sightings/${sighting.id}`} className="text-link text-[0.95rem]">
+                      View public page
+                    </Link>
+                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.95rem] text-soft">
+                  {sighting.hiddenAt && <HiddenBadge />}
                   <StatusBadge status={sighting.status} />
                   <span>
                     Seen {formatDate(sighting.observedOn)}, {sighting.state}
@@ -87,6 +91,13 @@ export function ReportedSightings({
                   <Link href={edit} className="button-quiet">
                     Edit sighting
                   </Link>
+                  {!sighting.hiddenAt && (
+                    <HideSighting
+                      id={sighting.id}
+                      name={sighting.commonName ?? "this sighting"}
+                      then={then}
+                    />
+                  )}
                   <ConfirmAction
                     action={adminDeleteSightings}
                     fields={{ ids: sighting.id, then }}

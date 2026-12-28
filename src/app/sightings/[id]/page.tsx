@@ -5,12 +5,10 @@ import { Avatar } from "@/components/avatar";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Fragment, Suspense, cache } from "react";
-import {
-  CommentForm,
-  DeleteSightingButton,
-  IdentifyForm,
-} from "@/components/forms/discussion-forms";
-import { AiIcon, ApproximateIcon } from "@/components/icons";
+import { CommentsButton } from "@/components/comments/comment-section";
+import { SightingComments } from "@/components/comments/sighting-comments";
+import { DeleteSightingButton, IdentifyForm } from "@/components/forms/discussion-forms";
+import { AiIcon, ApproximateIcon, HiddenIcon } from "@/components/icons";
 import { LikeButton } from "@/components/like-button";
 import { PointsMap } from "@/components/map/points-map";
 import { PhotoCredit } from "@/components/photo-credit";
@@ -19,11 +17,10 @@ import { SpeciesName } from "@/components/species-name";
 import { StatusBadge } from "@/components/status-badge";
 import { SURE } from "@/lib/identify";
 import { STATUS, describeEvidence, formatDate, plural } from "@/lib/records";
-import { deleteComment, withdrawIdentification } from "@/server/actions";
+import { withdrawIdentification } from "@/server/actions";
 import { getViewer, type Viewer } from "@/server/auth";
 import {
   getAiSuggestions,
-  getComments,
   getIdentifications,
   getOwnExactLocation,
   getOwnReport,
@@ -40,6 +37,7 @@ export async function generateMetadata({
 }: PageProps<"/sightings/[id]">): Promise<Metadata> {
   const sighting = await loadSighting((await params).id);
   if (!sighting) return { title: "Sighting not found" };
+  if (sighting.hidden) return { title: "Hidden sighting", robots: { index: false } };
   return { title: `${sighting.commonName ?? "Unidentified sighting"} in ${sighting.state}` };
 }
 
@@ -57,6 +55,8 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
   const [sighting, viewer] = await Promise.all([loadSighting(id), getViewer()]);
   if (!sighting) notFound();
   const own = viewer !== null && sighting.userId === viewer.id;
+  // Hidden by the team: only the person who shared it can still open it.
+  if (sighting.hidden && !own) notFound();
   const [exact, liked, report] = await Promise.all([
     own && sighting.approximate ? getOwnExactLocation(id, viewer.id) : null,
     viewer && !own ? hasLiked(id, viewer.id) : false,
@@ -83,6 +83,30 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
           />
         </div>
       </div>
+
+      {sighting.hidden && (
+        <div className="shell pt-8">
+          <div
+            role="status"
+            className="flex max-w-3xl gap-3 rounded-control bg-alert-pale p-4 sm:p-5"
+          >
+            <HiddenIcon className="mt-0.5 size-6 shrink-0 text-alert" />
+            <div>
+              <p className="text-lg font-semibold">Zetheon’s team has hidden this sighting</p>
+              <p className="mt-1">
+                Only you can see it. It isn’t on the map, in lists or on your profile for anyone
+                else, and it can’t get new comments, likes or name suggestions. You can still delete
+                it.
+              </p>
+              {sighting.hiddenReason && (
+                <p className="mt-2">
+                  <span className="font-medium">The team’s reason:</span> {sighting.hiddenReason}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="shell grid gap-x-14 gap-y-12 py-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="space-y-12">
@@ -123,12 +147,15 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
             </p>
             <div className="mt-4">
               {own ? (
-                <LikeButton
-                  sightingId={sighting.id}
-                  count={sighting.likes}
-                  liked={false}
-                  viewer="owner"
-                />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <LikeButton
+                    sightingId={sighting.id}
+                    count={sighting.likes}
+                    liked={false}
+                    viewer="owner"
+                  />
+                  <CommentsButton count={sighting.comments} />
+                </div>
               ) : (
                 <ReportSighting
                   sightingId={sighting.id}
@@ -151,6 +178,7 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
                     liked={liked}
                     viewer={viewer ? "can-like" : "logged-out"}
                   />
+                  <CommentsButton count={sighting.comments} />
                 </ReportSighting>
               )}
             </div>
@@ -163,7 +191,7 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
               {evidence && (
                 <p className="mt-3 text-soft">
                   <span className="font-medium text-ink">{evidence.label}.</span> {evidence.meaning}{" "}
-                  <Link className="text-link" href="/about#evidence">
+                  <Link className="text-link" href="/about/records#evidence">
                     What this proves
                   </Link>
                 </p>
@@ -177,12 +205,21 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
             </Suspense>
           ) : (
             <p className="max-w-2xl">
-              This record and its discussion live on iNaturalist.{" "}
+              People suggest names for this record on iNaturalist.{" "}
               <a className="text-link" href={sighting.sourceUrl ?? "https://www.inaturalist.org"}>
                 See the original
               </a>
             </p>
           )}
+
+          <Suspense fallback={<div className="h-48 rounded-control bg-mist" />}>
+            <SightingComments
+              sightingId={sighting.id}
+              ownerId={sighting.userId}
+              viewer={viewer}
+              closed={sighting.hidden}
+            />
+          </Suspense>
         </div>
 
         <aside className="space-y-8">
@@ -209,7 +246,7 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
                   {exact
                     ? "Only you can see this exact location. Everyone else sees an approximate area."
                     : "This location is approximate, to protect the wildlife or the person who shared it."}{" "}
-                  <Link className="text-link" href="/about#locations">
+                  <Link className="text-link" href="/about/records#locations">
                     Why
                   </Link>
                 </span>
@@ -235,9 +272,8 @@ async function Discussion({
   sighting: SightingDetail;
   viewer: Viewer | null;
 }) {
-  const [identifications, comments, guesses] = await Promise.all([
+  const [identifications, guesses] = await Promise.all([
     getIdentifications(sighting.id),
-    getComments(sighting.id),
     getAiSuggestions(sighting),
   ]);
   const mine = identifications.find((row) => row.userId === viewer?.id);
@@ -248,107 +284,66 @@ async function Discussion({
   );
 
   return (
-    <>
-      <section>
-        <h2 className="type-wide text-2xl sm:text-3xl">
-          {identifications.length === 0
-            ? "Nobody has suggested a name yet"
-            : `${plural(identifications.length, "suggestion")} from people`}
-        </h2>
-        {guesses.length > 0 && <AiGuesses guesses={guesses} />}
-        {identifications.length > 0 && (
-          <ul className="mt-4 divide-y divide-line border-y border-line">
-            {identifications.map((row) => (
-              <li key={row.id} className="py-3">
-                <p>
-                  <Link
-                    className="font-semibold hover:underline"
-                    href={`/species/${row.speciesSlug}`}
-                  >
-                    <SpeciesName common={row.commonName} scientific={row.scientificName} />
-                  </Link>{" "}
-                  {row.commonName !== row.scientificName && (
-                    <span className="binomial text-soft">{row.scientificName}</span>
-                  )}
-                </p>
-                {row.reason && <p className="mt-0.5">{row.reason}</p>}
-                <div className="mt-0.5 flex flex-wrap gap-x-4 text-[0.95rem] text-soft">
-                  <Link className="hover:underline" href={`/people/${row.username}`}>
-                    {row.displayName}
-                    {row.userId === sighting.userId && ", who shared it"}
-                  </Link>
-                  {row.userId === viewer?.id && (
-                    <form action={withdrawIdentification}>
-                      <input type="hidden" name="sightingId" value={sighting.id} />
-                      <button className="text-link">Withdraw</button>
-                    </form>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-5">
-          {viewer ? (
-            <IdentifyForm
-              key={mine?.id ?? "new"}
-              sightingId={sighting.id}
-              current={
-                mine
-                  ? {
-                      species: toPickerOption({ ...mine, slug: mine.speciesSlug }),
-                      reason: mine.reason,
-                    }
-                  : null
-              }
-            />
-          ) : (
-            <p>{logIn} to suggest what this is.</p>
-          )}
-        </div>
-      </section>
-
-      <section>
-        <h2 className="type-wide text-2xl sm:text-3xl">Comments</h2>
-        {comments.length > 0 ? (
-          <ul className="mt-4 space-y-5">
-            {comments.map((row) => (
-              <li key={row.id}>
-                <div className="flex flex-wrap items-center gap-x-3">
-                  <Link
-                    className="inline-flex items-center gap-2 font-semibold hover:underline"
-                    href={`/people/${row.username}`}
-                  >
-                    <Avatar name={row.displayName} url={row.avatarUrl} size="sm" />
-                    {row.displayName}
-                  </Link>
-                  <time className="text-[0.95rem] text-soft" dateTime={row.createdAt.toISOString()}>
-                    {row.createdAt.toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "long",
-                      year: "numeric",
-                      timeZone: "Asia/Kolkata",
-                    })}
-                  </time>
-                  {row.userId === viewer?.id && (
-                    <form action={deleteComment}>
-                      <input type="hidden" name="id" value={row.id} />
-                      <button className="text-link text-[0.95rem]">Delete</button>
-                    </form>
-                  )}
-                </div>
-                <p className="max-w-2xl break-words whitespace-pre-line">{row.body}</p>
-              </li>
-            ))}
-          </ul>
+    <section>
+      <h2 className="type-wide text-2xl sm:text-3xl">
+        {identifications.length === 0
+          ? "Nobody has suggested a name yet"
+          : `${plural(identifications.length, "suggestion")} from people`}
+      </h2>
+      {guesses.length > 0 && <AiGuesses guesses={guesses} />}
+      {identifications.length > 0 && (
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {identifications.map((row) => (
+            <li key={row.id} className="py-3">
+              <p>
+                <Link
+                  className="font-semibold hover:underline"
+                  href={`/species/${row.speciesSlug}`}
+                >
+                  <SpeciesName common={row.commonName} scientific={row.scientificName} />
+                </Link>{" "}
+                {row.commonName !== row.scientificName && (
+                  <span className="binomial text-soft">{row.scientificName}</span>
+                )}
+              </p>
+              {row.reason && <p className="mt-0.5">{row.reason}</p>}
+              <div className="mt-0.5 flex flex-wrap gap-x-4 text-[0.95rem] text-soft">
+                <Link className="hover:underline" href={`/people/${row.username}`}>
+                  {row.displayName}
+                  {row.userId === sighting.userId && ", who shared it"}
+                </Link>
+                {row.userId === viewer?.id && (
+                  <form action={withdrawIdentification}>
+                    <input type="hidden" name="sightingId" value={sighting.id} />
+                    <button className="text-link">Withdraw</button>
+                  </form>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-5">
+        {sighting.hidden ? (
+          <p className="text-soft">Name suggestions are closed while this sighting is hidden.</p>
+        ) : viewer ? (
+          <IdentifyForm
+            key={mine?.id ?? "new"}
+            sightingId={sighting.id}
+            current={
+              mine
+                ? {
+                    species: toPickerOption({ ...mine, slug: mine.speciesSlug }),
+                    reason: mine.reason,
+                  }
+                : null
+            }
+          />
         ) : (
-          <p className="mt-2 text-soft">Nobody has commented yet.</p>
+          <p>{logIn} to suggest what this is.</p>
         )}
-        <div className="mt-6 max-w-2xl">
-          {viewer ? <CommentForm sightingId={sighting.id} /> : <p>{logIn} to comment.</p>}
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 

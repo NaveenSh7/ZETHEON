@@ -2,10 +2,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { formatDate } from "@/lib/records";
 import { photoVariant } from "@/lib/photo-url";
-import { adminDeleteSightings } from "@/server/admin-actions";
+import {
+  adminDeleteSightings,
+  adminHideSightings,
+  adminShowSightings,
+} from "@/server/admin-actions";
 import type { AdminSightingRow } from "@/server/admin-queries";
 import { Avatar } from "../avatar";
-import { FlagIcon, HeartIcon } from "../icons";
+import { FlagIcon, HeartIcon, HiddenIcon } from "../icons";
 import { StatusBadge } from "../status-badge";
 import { SelectionBar } from "./admin-controls";
 import { shortDate } from "./admin-frame";
@@ -14,15 +18,18 @@ const NOUN: [string, string] = ["sighting", "sightings"];
 
 /**
  * Sightings as rows. With `selectable`, each row has a tick box and the ticked ones
- * can be deleted together; `then` is where to go afterwards.
+ * can be hidden or deleted together (or shown again, with `bulk="show"`); `then` is
+ * where to go afterwards.
  */
 export function SightingList({
   rows,
   selectable = false,
+  bulk = "hide",
   then,
 }: {
   rows: AdminSightingRow[];
   selectable?: boolean;
+  bulk?: "hide" | "show";
   then?: string;
 }) {
   const list = (
@@ -37,8 +44,16 @@ export function SightingList({
     <form action={adminDeleteSightings}>
       {then && <input type="hidden" name="then" value={then} />}
       {list}
-      {/* Remounts when the rows change, so the count starts again after a delete. */}
-      <SelectionBar key={rows.map((row) => row.id).join()} noun={NOUN} />
+      {/* Remounts when the rows change, so the count starts again after a delete or hide. */}
+      <SelectionBar
+        key={rows.map((row) => `${row.id}${row.hiddenAt ? "-hidden" : ""}`).join()}
+        noun={NOUN}
+        also={
+          bulk === "show"
+            ? { label: "Show selected again", action: adminShowSightings }
+            : { label: "Hide selected", action: adminHideSightings }
+        }
+      />
     </form>
   );
 }
@@ -94,12 +109,16 @@ function SightingRow({ row, selectable }: { row: AdminSightingRow; selectable: b
             <Link href={edit} className="text-link">
               Edit
             </Link>
-            <Link href={`/sightings/${row.id}`} className="text-link">
-              View
-            </Link>
+            {/* A hidden sighting's public page is only open to the person who shared it. */}
+            {!row.hiddenAt && (
+              <Link href={`/sightings/${row.id}`} className="text-link">
+                View
+              </Link>
+            )}
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.95rem] text-soft">
+          {row.hiddenAt && <HiddenBadge />}
           <StatusBadge status={row.status} />
           <span>
             Seen {formatDate(row.observedOn)}, {row.state}
@@ -119,5 +138,14 @@ function SightingRow({ row, selectable }: { row: AdminSightingRow; selectable: b
         </div>
       </div>
     </li>
+  );
+}
+
+export function HiddenBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 font-semibold text-alert">
+      <HiddenIcon className="size-4" />
+      Hidden
+    </span>
   );
 }

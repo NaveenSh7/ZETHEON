@@ -3,16 +3,28 @@
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/server/actions";
-import { unlockAdminPages } from "@/server/admin-actions";
+import { HIDE_REASON_MAX } from "@/lib/reports";
+import { adminHideSightings, unlockAdminPages } from "@/server/admin-actions";
 import { TextField } from "../forms/fields";
 
 const DANGER =
   "rounded-control bg-alert px-4 py-2.5 leading-none font-semibold text-on-alert hover:bg-alert-strong disabled:opacity-60";
 
-export function SubmitButton({ className, children }: { className: string; children: ReactNode }) {
+type Action = (formData: FormData) => Promise<void>;
+
+/** `formAction` sends the form somewhere other than its own action. */
+export function SubmitButton({
+  className,
+  children,
+  formAction,
+}: {
+  className: string;
+  children: ReactNode;
+  formAction?: Action;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button className={className} disabled={pending}>
+    <button className={className} disabled={pending} formAction={formAction}>
       {pending ? "Working…" : children}
     </button>
   );
@@ -20,9 +32,16 @@ export function SubmitButton({ className, children }: { className: string; child
 
 /**
  * Sits inside a list's form. Counts the ticked rows, offers to tick them all,
- * and asks once more before deleting.
+ * and asks once more before deleting. `also` is a second thing to do with them,
+ * such as hiding, that's easy to undo so it doesn't ask.
  */
-export function SelectionBar({ noun }: { noun: [string, string] }) {
+export function SelectionBar({
+  noun,
+  also,
+}: {
+  noun: [string, string];
+  also?: { label: string; action: Action };
+}) {
   const anchor = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(0);
   const [boxes, setBoxes] = useState(0);
@@ -36,9 +55,15 @@ export function SelectionBar({ noun }: { noun: [string, string] }) {
       setBoxes(all().length);
       setSelected(all().filter((box) => box.checked).length);
     };
+    // React empties the form after an action; the boxes change only after "reset" fires.
+    const afterReset = () => setTimeout(update);
     update();
     form.addEventListener("change", update);
-    return () => form.removeEventListener("change", update);
+    form.addEventListener("reset", afterReset);
+    return () => {
+      form.removeEventListener("change", update);
+      form.removeEventListener("reset", afterReset);
+    };
   }, []);
 
   const setAll = (checked: boolean) => {
@@ -87,9 +112,14 @@ export function SelectionBar({ noun }: { noun: [string, string] }) {
               <button type="button" className="text-link" onClick={() => setAll(false)}>
                 Clear
               </button>
+              {also && (
+                <SubmitButton className="button-quiet sm:ml-auto" formAction={also.action}>
+                  {also.label}
+                </SubmitButton>
+              )}
               <button
                 type="button"
-                className={`${DANGER} sm:ml-auto`}
+                className={`${DANGER} ${also ? "" : "sm:ml-auto"}`}
                 onClick={() => setConfirming(true)}
               >
                 Delete selected
@@ -111,7 +141,7 @@ export function ConfirmAction({
   confirm,
   keep = "Cancel",
 }: {
-  action: (formData: FormData) => Promise<void>;
+  action: Action;
   fields: Record<string, string>;
   label: string;
   question: ReactNode;
@@ -136,6 +166,61 @@ export function ConfirmAction({
         <SubmitButton className={DANGER}>{confirm}</SubmitButton>
         <button type="button" className="button-quiet" onClick={() => setAsking(false)}>
           {keep}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Takes a sighting off the site without deleting it, with an optional note for the
+ * person who shared it. It can be shown again at any time, so this asks only for the note.
+ */
+export function HideSighting({
+  id,
+  name,
+  then,
+  label = "Hide sighting",
+}: {
+  id: string;
+  name: string;
+  /** Where to go afterwards. Stays on the page without it. */
+  then?: string;
+  label?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" className="button-quiet" onClick={() => setAsking(true)}>
+        {label}
+      </button>
+    );
+  }
+  return (
+    <form
+      action={adminHideSightings}
+      aria-label={`Hide ${name}`}
+      className="w-full max-w-xl rounded-control border border-edge bg-raised p-4"
+    >
+      <input type="hidden" name="ids" value={id} />
+      {then && <input type="hidden" name="then" value={then} />}
+      <p className="font-medium">Hide {name} from the site?</p>
+      <p className="mt-1 mb-4 text-soft">
+        It stays in the database with its photo, comments and likes. Only the person who shared it
+        and the team can see it, and you can show it again at any time. Any open reports on it are
+        marked as dealt with.
+      </p>
+      <TextField
+        label="Reason (optional)"
+        hint="The person who shared it will see this."
+        name="reason"
+        maxLength={HIDE_REASON_MAX}
+        autoFocus
+      />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <SubmitButton className="button-primary">Hide sighting</SubmitButton>
+        <button type="button" className="button-quiet" onClick={() => setAsking(false)}>
+          Cancel
         </button>
       </div>
     </form>

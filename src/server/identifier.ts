@@ -1,6 +1,5 @@
 import "server-only";
 import { z } from "zod";
-import { FOCUS_SIZE, type Focus } from "@/lib/identify";
 
 /** Talks to the identifier service in /identifier, which runs the AI model. */
 
@@ -28,11 +27,11 @@ const PATIENCE_MS = 90_000;
 /** The AI's answer, or null if it can't be reached. */
 export async function askIdentifier(
   photo: Buffer,
-  { state, focus }: { state: string | null; focus: Focus | null },
+  state: string | null,
 ): Promise<IdentifierAnswer | null> {
+  // A box someone drew has already been cut out of the photo, so the AI sees only that.
   const query = new URLSearchParams();
   if (state) query.set("state", state);
-  if (focus) query.set("focus", `${focus.x},${focus.y},${FOCUS_SIZE}`);
   try {
     const response = await fetch(`${url()}/identify?${query}`, {
       method: "POST",

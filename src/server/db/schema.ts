@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   primaryKey,
@@ -137,6 +138,14 @@ export const sightings = sqliteTable(
     photoLicense: text("photo_license"),
     sourceUrl: text("source_url"),
     createdAt: createdAt(),
+    /**
+     * Set when Zetheon's team hides a sighting. It stays in the database, but only the
+     * person who shared it and the team can see it, until someone shows it again.
+     */
+    hiddenAt: integer("hidden_at", { mode: "timestamp" }),
+    hiddenBy: text("hidden_by").references(() => users.id, { onDelete: "set null" }),
+    /** Optional. The person who shared it sees this. */
+    hiddenReason: text("hidden_reason"),
   },
   (table) => [
     index("sightings_species_idx").on(table.speciesId),
@@ -144,6 +153,7 @@ export const sightings = sqliteTable(
     index("sightings_status_idx").on(table.status),
     index("sightings_observed_idx").on(table.observedOn),
     uniqueIndex("sightings_one_per_photo").on(table.photoHash),
+    index("sightings_hidden_idx").on(table.hiddenAt),
   ],
 );
 
@@ -194,10 +204,20 @@ export const comments = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /**
+     * Set on replies: the comment that starts the thread. Replies to replies point there
+     * too, so threads are one level deep. Deleting that comment deletes its replies.
+     */
+    parentId: text("parent_id").references((): AnySQLiteColumn => comments.id, {
+      onDelete: "cascade",
+    }),
     body: text("body").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("comments_sighting_idx").on(table.sightingId)],
+  (table) => [
+    index("comments_sighting_idx").on(table.sightingId),
+    index("comments_parent_idx").on(table.parentId),
+  ],
 );
 
 /** Problems people point out on a sighting, for Zetheon's team to look at. */
@@ -224,6 +244,93 @@ export const reports = sqliteTable(
     uniqueIndex("reports_one_open_per_person")
       .on(table.sightingId, table.userId)
       .where(sql`resolved_at is null`),
+  ],
+);
+
+// Communities -----------------------------------------------------------------
+
+/** A group people join to share posts. Public ones anyone can find; private ones need the invite link. */
+export const communities = sqliteTable("communities", {
+  id: text("id").primaryKey(),
+  /** For its address, /communities/<slug>. Made from the name and never changed. */
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** The name lowercased, so two communities can't share a name. */
+  nameKey: text("name_key").notNull().unique(),
+  about: text("about"),
+  /** One rule per line. */
+  rules: text("rules"),
+  private: integer("private", { mode: "boolean" }).notNull().default(false),
+  /** The secret part of a private community's invite link. A new one stops the old link working. */
+  inviteCode: text("invite_code").notNull(),
+  /** Who made it, and can hide posts. Null once they've deleted their account. */
+  ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const communityMembers = sqliteTable(
+  "community_members",
+  {
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: integer("joined_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.communityId, table.userId] }),
+    index("community_members_user_idx").on(table.userId),
+  ],
+);
+
+export const posts = sqliteTable(
+  "posts",
+  {
+    id: text("id").primaryKey(),
+    communityId: text("community_id")
+      .notNull()
+      .references(() => communities.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body"),
+    /** One of the author's sightings, shown with the post. */
+    sightingId: text("sighting_id").references(() => sightings.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    /** Set when the community's creator hides it. Only they and the author can still see it. */
+    hiddenAt: integer("hidden_at", { mode: "timestamp" }),
+  },
+  (table) => [
+    index("posts_community_idx").on(table.communityId, table.createdAt),
+    index("posts_user_idx").on(table.userId),
+  ],
+);
+
+/** Comments on posts, with one level of replies, the same as comments on sightings. */
+export const postComments = sqliteTable(
+  "post_comments",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    parentId: text("parent_id").references((): AnySQLiteColumn => postComments.id, {
+      onDelete: "cascade",
+    }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("post_comments_post_idx").on(table.postId),
+    index("post_comments_parent_idx").on(table.parentId),
   ],
 );
 

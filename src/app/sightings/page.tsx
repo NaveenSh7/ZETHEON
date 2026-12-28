@@ -25,16 +25,17 @@ export default function SightingsPage({ searchParams }: PageProps<"/sightings">)
   );
 }
 
+/** Zetheon's own sightings come first; the open records are one choice away. */
 const SHOW = [
-  ["all", "Everything"],
   ["community", "Shared on Zetheon"],
   ["unnamed", "Needs a name"],
   ["open", "Open records"],
+  ["all", "Everything"],
 ] as const;
 
 async function Feed({ searchParams }: Pick<PageProps<"/sightings">, "searchParams">) {
   const params = await searchParams;
-  const show = SHOW.find(([id]) => id === params.show)?.[0] ?? "all";
+  const show = SHOW.find(([id]) => id === params.show)?.[0] ?? "community";
   const group = parseGroup(params.group);
   const page = Math.min(1000, Math.max(1, Math.floor(Number(params.page)) || 1));
   const { rows, total } = await listSightings({ show, group, page });
@@ -43,7 +44,7 @@ async function Feed({ searchParams }: Pick<PageProps<"/sightings">, "searchParam
   const link = (change: { show?: string; group?: string | null; page?: number }) => {
     const next = { show, group, ...change };
     const query = new URLSearchParams();
-    if (next.show !== "all") query.set("show", next.show);
+    if (next.show !== "community") query.set("show", next.show);
     if (next.group) query.set("group", next.group);
     if (change.page && change.page > 1) query.set("page", String(change.page));
     return query.size > 0 ? `/sightings?${query}` : "/sightings";

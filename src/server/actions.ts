@@ -18,10 +18,11 @@ import {
 } from "./auth";
 import { hashPhoto, readCameraData, readTicket, stateAt } from "./evidence";
 import { deletePhoto, openPhoto, PhotoError, saveAvatar, savePhoto } from "./photos";
-import { mayReport } from "./rate-limit";
+import { mayComment, mayReport } from "./rate-limit";
 import { applyConsensus } from "./sightings";
 import { toApproximateLocation } from "@/lib/geo";
 import { safeNextPath } from "@/lib/paths";
+import { COMMENT_MAX } from "@/lib/comments";
 import { todayInIndia, type Evidence } from "@/lib/records";
 import { REPORT_REASON_IDS } from "@/lib/reports";
 
@@ -377,8 +378,8 @@ export async function setLike(sightingId: string, liked: boolean) {
   const [sighting] = await db
     .select({ userId: sightings.userId })
     .from(sightings)
-    .where(eq(sightings.id, sightingId));
-  // People can't like their own sightings.
+    .where(and(eq(sightings.id, sightingId), isNull(sightings.hiddenAt)));
+  // People can't like their own sightings, or ones the team has hidden.
   if (!sighting || sighting.userId === viewer.id) return;
   if (liked) {
     await db.insert(likes).values({ sightingId, userId: viewer.id }).onConflictDoNothing();
@@ -390,11 +391,15 @@ export async function setLike(sightingId: string, liked: boolean) {
   refresh();
 }
 
+/** Sightings people can suggest names for: shared here, and not hidden by the team. */
 async function findCommunitySighting(id: string) {
+  const { sightings } = tables;
   const [row] = await db
-    .select({ id: tables.sightings.id })
-    .from(tables.sightings)
-    .where(and(eq(tables.sightings.id, id), eq(tables.sightings.source, "community")));
+    .select({ id: sightings.id })
+    .from(sightings)
+    .where(
+      and(eq(sightings.id, id), eq(sightings.source, "community"), isNull(sightings.hiddenAt)),
+    );
   return row;
 }
 
@@ -448,32 +453,74 @@ export async function withdrawIdentification(formData: FormData) {
   refresh();
 }
 
-export async function addComment(_previous: FormState, formData: FormData): Promise<FormState> {
+export type CommentResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Posts a comment on any sighting. A reply joins the thread of the comment it answers,
+ * so threads are one level deep, as on Instagram.
+ */
+export async function postComment(
+  sightingId: string,
+  text: string,
+  replyTo: string | null,
+): Promise<CommentResult> {
   const viewer = await getViewer();
-  if (!viewer) return { errors: { form: "Log in to comment." } };
-  const body = text(formData, "body");
-  if (!body) return { errors: { body: "Write something first." } };
-  if (body.length > 2000) {
-    return { errors: { body: "Keep comments under 2,000 characters." }, values: { body } };
+  if (!viewer) return { ok: false, error: "Log in to comment." };
+  const body = typeof text === "string" ? text.trim() : "";
+  if (!body) return { ok: false, error: "Write something first." };
+  if (body.length > COMMENT_MAX) {
+    return { ok: false, error: "Keep comments under 2,000 characters." };
   }
-  const sighting = await findCommunitySighting(text(formData, "sightingId"));
-  if (!sighting) return { errors: { form: "This sighting is no longer available." } };
+  const { comments, sightings } = tables;
+  const [sighting] = await db
+    .select({ id: sightings.id })
+    .from(sightings)
+    .where(and(eq(sightings.id, String(sightingId)), isNull(sightings.hiddenAt)));
+  // Hidden ones are closed to new comments.
+  if (!sighting) return { ok: false, error: "This sighting has been removed." };
+
+  let parentId: string | null = null;
+  if (replyTo) {
+    const [parent] = await db
+      .select({ id: comments.id, parentId: comments.parentId })
+      .from(comments)
+      .where(and(eq(comments.id, String(replyTo)), eq(comments.sightingId, sighting.id)));
+    if (!parent) return { ok: false, error: "That comment has been deleted, so you can’t reply." };
+    parentId = parent.parentId ?? parent.id;
+  }
+  if (!(await mayComment(viewer.id))) {
+    return { ok: false, error: "You’re commenting very fast. Wait a few minutes, then try again." };
+  }
   await db
-    .insert(tables.comments)
-    .values({ id: newId(), sightingId: sighting.id, userId: viewer.id, body });
+    .insert(comments)
+    .values({ id: newId(), sightingId: sighting.id, userId: viewer.id, parentId, body });
   refresh();
   return { ok: true };
 }
 
-export async function deleteComment(formData: FormData) {
+/**
+ * People can delete their own comments, and any comment on their own sightings.
+ * Deleting a comment deletes the replies to it.
+ */
+export async function removeComment(id: string): Promise<CommentResult> {
   const viewer = await getViewer();
-  if (!viewer) return;
-  await db
-    .delete(tables.comments)
-    .where(
-      and(eq(tables.comments.id, text(formData, "id")), eq(tables.comments.userId, viewer.id)),
-    );
+  if (!viewer) return { ok: false, error: "Log in to delete comments." };
+  const { comments, sightings } = tables;
+  const [row] = await db
+    .select({ author: comments.userId, owner: sightings.userId })
+    .from(comments)
+    .innerJoin(sightings, eq(sightings.id, comments.sightingId))
+    .where(eq(comments.id, String(id)));
+  if (!row) return { ok: true }; // Already gone.
+  if (row.author !== viewer.id && row.owner !== viewer.id) {
+    return {
+      ok: false,
+      error: "You can only delete your own comments, or comments on your sightings.",
+    };
+  }
+  await db.delete(comments).where(eq(comments.id, String(id)));
   refresh();
+  return { ok: true };
 }
 
 // Reports --------------------------------------------------------------------
@@ -499,7 +546,7 @@ export async function reportSighting(_previous: FormState, formData: FormData): 
   const [sighting] = await db
     .select({ id: sightings.id, userId: sightings.userId })
     .from(sightings)
-    .where(eq(sightings.id, text(formData, "sightingId")));
+    .where(and(eq(sightings.id, text(formData, "sightingId")), isNull(sightings.hiddenAt)));
   if (!sighting) return { errors: { form: "This sighting has been removed." }, values };
   const viewer = await getViewer();
   if (viewer && sighting.userId === viewer.id) {
