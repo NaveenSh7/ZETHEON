@@ -6,6 +6,7 @@
  * the photo was taken then tips the balance between lookalikes.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import ort from "onnxruntime-node";
@@ -27,7 +28,22 @@ const PLACE_WEIGHT = 0.5;
 const WILDLIFE_MINIMUM = 0.325;
 
 const MODEL_DIR = process.env.IDENTIFIER_MODEL_DIR || path.join(import.meta.dirname, "model");
-export const weightsFile = path.join(MODEL_DIR, "vision.bin");
+/**
+ * The model can be here in two forms. The 8-bit one (made by make-int8.py) stores its numbers
+ * with less precision: a quarter of the size, about twice as fast on a processor, and as accurate
+ * on 300 test photos (82% against 82%). It is used whenever it is here, unless
+ * IDENTIFIER_MODEL=full. The full one is what setup.mjs downloads.
+ */
+const FORMS = {
+  "8-bit": { graph: "vision-int8.onnx", weights: "vision-int8.bin" },
+  full: { graph: "vision.onnx", weights: "vision.bin" },
+};
+export const modelForm =
+  process.env.IDENTIFIER_MODEL !== "full" &&
+  existsSync(path.join(MODEL_DIR, FORMS["8-bit"].weights))
+    ? "8-bit"
+    : "full";
+export const weightsFile = path.join(MODEL_DIR, FORMS[modelForm].weights);
 export const isInstalled = () => existsSync(weightsFile);
 
 function loadNames() {
@@ -91,9 +107,34 @@ async function toPixels(photo, focus) {
   return new ort.Tensor("float32", pixels, [1, 3, SIDE, SIDE]);
 }
 
+/**
+ * Reads the whole weights file once, in big pieces side by side, so it is in memory before the
+ * first photo. On AWS Lambda the files in the image are fetched from storage as they are first
+ * read: left to the model, which reads a little here and there, the first photo took over two
+ * minutes. On a computer that has read the file before, this takes a second or two.
+ */
+export async function readWeights({ piece = 8 * 1024 * 1024, together = 8 } = {}) {
+  const file = await open(weightsFile);
+  try {
+    const { size } = await file.stat();
+    let next = 0;
+    const reader = async () => {
+      const buffer = Buffer.allocUnsafe(piece);
+      while (next < size) {
+        const position = next;
+        next += piece;
+        await file.read(buffer, 0, Math.min(piece, size - position), position);
+      }
+    };
+    await Promise.all(Array.from({ length: together }, reader));
+  } finally {
+    await file.close();
+  }
+}
+
 export async function loadModel() {
   const names = loadNames();
-  const session = await ort.InferenceSession.create(path.join(MODEL_DIR, "vision.onnx"), {
+  const session = await ort.InferenceSession.create(path.join(MODEL_DIR, FORMS[modelForm].graph), {
     intraOpNumThreads:
       Number(process.env.IDENTIFIER_THREADS) ||
       Math.max(1, Math.min(8, Math.ceil(availableParallelism() / 2))),
@@ -101,6 +142,13 @@ export async function loadModel() {
     // fifteen, for the same speed afterwards.
     extra: { session: { disable_prepacking: "1" } },
   });
+  // A first run on a plain grey square, so the first real photo isn't the slow one.
+  const grey = await sharp({
+    create: { width: SIDE, height: SIDE, channels: 3, background: "#808080" },
+  })
+    .png()
+    .toBuffer();
+  await session.run({ photo: await toPixels(grey) });
   const oddsByState = new Map();
 
   /**

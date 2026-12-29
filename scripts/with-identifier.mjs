@@ -19,7 +19,8 @@ function stop(code = 0) {
 }
 
 if (!process.env.IDENTIFIER_URL) {
-  if (existsSync("identifier/model/vision.bin")) {
+  const model = ["vision-int8.bin", "vision.bin"].map((file) => `identifier/model/${file}`);
+  if (model.some((file) => existsSync(file))) {
     children.push(
       spawn(process.execPath, ["identifier/server.mjs"], {
         stdio: "inherit",

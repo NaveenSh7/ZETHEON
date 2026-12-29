@@ -58,6 +58,7 @@ Zetheon_Project_Overview.txt
 
 # the identification model, downloaded by identifier/setup.mjs
 /identifier/model/vision.bin*
+/identifier/model/vision-int8.*
 /identifier/.cache/
 
 # deployment: settings, keys and passwords made for the live site

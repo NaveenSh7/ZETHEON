@@ -3,11 +3,11 @@
  * to it. It is separate from the website so each can be given the memory it
  * needs, and so the website stays up while the model is loading.
  *
- *   GET  /health                           { ready: boolean }
+ *   GET  /health                           { ready: true }, once the model has loaded
  *   POST /identify?state=Kerala&focus=x,y,size    body: the photo
  */
 import { createServer } from "node:http";
-import { isInstalled, loadModel } from "./model.mjs";
+import { isInstalled, loadModel, modelForm, readWeights } from "./model.mjs";
 
 const PORT = Number(process.env.PORT) || 8787;
 // On your own computer, only listen to your own computer.
@@ -26,10 +26,14 @@ if (HOST !== "127.0.0.1" && !KEY) {
 }
 
 let identify;
-const loading = loadModel().then((ready) => {
-  identify = ready;
-  console.log("Identifier ready");
-});
+const seconds = (since) => ((performance.now() - since) / 1000).toFixed(1);
+const loading = (async () => {
+  const started = performance.now();
+  await readWeights();
+  console.log(`Model file read in ${seconds(started)}s`);
+  identify = await loadModel();
+  console.log(`Identifier ready in ${seconds(started)}s (${modelForm} model)`);
+})();
 loading.catch((error) => {
   console.error("The model couldn't be loaded:", error);
   process.exit(1);
@@ -67,6 +71,9 @@ const server = createServer(async (request, response) => {
       return send(401, { error: "Wrong or missing key" });
     }
     if (request.method === "GET" && url.pathname === "/health") {
+      // Answers once the model is ready. On AWS Lambda the function only runs while it is
+      // answering, so the website's wake-up call has to wait here for the model to load.
+      await loading;
       return send(200, { ready: Boolean(identify) });
     }
     if (request.method !== "POST" || url.pathname !== "/identify") {

@@ -1,4 +1,5 @@
-# Runs Zetheon on the Lightsail server: the website, and Caddy in front of it for https.
+# Runs Zetheon on the Lightsail server: the website, the identifier (the AI that names
+# photos), and Caddy in front for https.
 # On the server:  cd /opt/zetheon/app/deploy && docker compose up -d --build
 name: zetheon
 services:
@@ -7,12 +8,33 @@ services:
     image: zetheon-web
     restart: unless-stopped
     env_file: /etc/zetheon/site.env
+    environment:
+      # The identifier below, on the server's private Docker network. This wins over any
+      # IDENTIFIER_URL in site.env.
+      IDENTIFIER_URL: http://identifier:8787
+    depends_on: [identifier]
     volumes:
       # The database and photos, on the server's own disk.
       - /srv/zetheon:/data
     logging: &logs
       driver: local
       options: { max-size: 20m, max-file: "5" }
+
+  identifier:
+    build: ../identifier
+    image: zetheon-identifier
+    restart: unless-stopped
+    # For IDENTIFIER_KEY, the same secret the website sends.
+    env_file: /etc/zetheon/site.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      # The server has 2 processors, shared with the website.
+      IDENTIFIER_THREADS: "2"
+    # It uses about 0.9 GB; this stops it ever taking the website's memory.
+    mem_limit: 1500m
+    # No ports: only the website can reach it, never the internet.
+    logging: *logs
 
   caddy:
     image: caddy:2
