@@ -1,4 +1,4 @@
-# The website, for the Lightsail server. The model runs elsewhere (identifier/lambda.Dockerfile).
+# The website, for the Lightsail server. The model runs beside it (identifier/Dockerfile).
 # Build from the project folder:  docker build -t zetheon-web .
 FROM node:22-slim
 ENV NEXT_TELEMETRY_DISABLED=1

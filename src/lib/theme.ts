@@ -1,22 +1,23 @@
 /** The colours themselves are in src/app/globals.css, under the same ids. */
 export const THEMES = [
   {
-    id: "blue",
-    name: "Light blue",
-    detail: "White pages with deep blue and marigold",
-    /** Tints the browser's own toolbar on phones. Matches --deep. */
-    toolbar: "#131c5e",
-  },
-  {
     id: "forest",
     name: "Green and black",
     detail: "Black pages with shades of forest green",
+    /** Tints the browser's own toolbar on phones. Matches --deep. */
     toolbar: "#0a2410",
+  },
+  {
+    id: "blue",
+    name: "Light blue",
+    detail: "White pages with deep blue and marigold",
+    toolbar: "#131c5e",
   },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
 
+/** Green and black, until someone picks another on the settings page. */
 export const DEFAULT_THEME = THEMES[0];
 
 const STORAGE_KEY = "zetheon-theme";

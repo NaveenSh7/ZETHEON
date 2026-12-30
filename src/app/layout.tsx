@@ -30,7 +30,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en-IN"
       className={`${anek.variable} ${newsreader.variable} antialiased`}
-      // The script below adds data-theme before React starts.
+      data-theme={DEFAULT_THEME.id}
+      // The script below swaps in a theme picked on the settings page before React starts.
       suppressHydrationWarning
     >
       <head>

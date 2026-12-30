@@ -59,7 +59,8 @@
 
 /* Light blue, from the Indian roller (neelkanth): ultramarine and turquoise
    wings, vinous breast. Marigold is kept for actions and community sightings. */
-:root,
+/* :root too, so this wins over the default below when the page itself is set to blue. */
+:root[data-theme="blue"],
 [data-theme="blue"] {
   color-scheme: light;
 
@@ -116,7 +117,8 @@
 
 /* Green and black: shades of forest green (#228b22) on true black. On the map,
    community sightings are near-white instead of marigold, because green and
-   marigold look alike to people with red-green colour blindness. */
+   marigold look alike to people with red-green colour blindness. The default theme. */
+:root,
 [data-theme="forest"] {
   color-scheme: dark;
 

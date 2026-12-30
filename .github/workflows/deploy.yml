@@ -1,0 +1,73 @@
+# Checks every change, and puts each push to main on the live site once its checks pass.
+# Set up in deploy/README.md, "Deploys from GitHub".
+name: Check and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Lets you rerun a deploy by hand: Actions → Check and deploy → Run workflow.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SERVER: 16.4.124.174
+  # The server's own key, so the deploy can't be sent to an impostor.
+  SERVER_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH1haZ9z59evxyhLoNMF/S1C6IyV2zowJHWmiMSBaXh2
+  SITE: https://zetheon.in
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      # Only the website's own packages, as in the Dockerfile: no check needs the AI's.
+      - run: npm ci --workspaces=false --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  deploy:
+    needs: checks
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # One deploy at a time; a newer push waits for the one before it to finish.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      # The key can do one thing on the server: fetch main and rebuild the site.
+      # The command itself lives on the server, in ~/.ssh/authorized_keys.
+      - name: Update the server
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "$SERVER $SERVER_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=30 -o ServerAliveInterval=30 "ubuntu@$SERVER" deploy
+
+      - name: Check the live site
+        run: |
+          for try in $(seq 1 30); do
+            page=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/" || true)
+            ai=$(curl -s --max-time 30 "$SITE/api/identify" || true)
+            echo "Home page: $page. AI: $ai"
+            if [ "$page" = 200 ] && echo "$ai" | grep -q '"ready":true'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::The site didn't come back after the deploy. See deploy/README.md, Looking after it."
+          exit 1

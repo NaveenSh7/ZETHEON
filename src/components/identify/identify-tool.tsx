@@ -242,6 +242,7 @@ export function IdentifyTool() {
                 adding={adding}
                 onAdd={add}
                 onRetry={() => void look(stage.shot, stage.focus)}
+                boxed={stage.focus !== null}
               />
             )}
           </div>

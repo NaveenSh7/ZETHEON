@@ -35,6 +35,7 @@ export function IdentifyAnswer({
   adding,
   onAdd,
   onRetry,
+  boxed,
 }: {
   result: IdentifyResult;
   /** The suggestion picked, when there are several. */
@@ -43,6 +44,8 @@ export function IdentifyAnswer({
   adding: boolean;
   onAdd: () => void;
   onRetry: () => void;
+  /** Whether the AI looked only inside a box drawn on the photo. */
+  boxed: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Takes screen readers to the answer, and phones down to it. Not while someone is
@@ -159,8 +162,9 @@ export function IdentifyAnswer({
         <>
           {title("No animal or plant found")}
           <p className="mt-3 max-w-lg">
-            If there is something in the photo, draw a box around it and the AI will look closer.
-            Otherwise, try one taken from nearer.
+            {boxed
+              ? "Try a box that fits closely around it, or use the whole photo. Otherwise, try one taken from nearer."
+              : "If there is something in the photo, draw a box around it and the AI will look closer. Otherwise, try one taken from nearer."}
           </p>
         </>
       )}

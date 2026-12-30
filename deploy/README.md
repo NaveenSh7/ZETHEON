@@ -7,7 +7,7 @@ seconds, with no waiting for anything to wake up. The database and photos stay o
 disk. Lightsail snapshots the whole server every night, and a copy of the database and the photos
 goes to S3 every night too.
 
-```
+```text
 Visitors ──https──▶ Lightsail server (2 GB)
                     Caddy (https) → website → identifier (8-bit model)
                     /srv/zetheon: database, photos
@@ -117,11 +117,12 @@ The copy made on 30 December 2026, the one tested on 300 photos, has this finger
    `zetheon-web` and create it.
 4. **Networking**:
    - **Create static IP** and attach it to `zetheon-web`. It's free while it's attached.
-   - Under **IPv4 Firewall → Add rule**, add **HTTPS (TCP 443)**. SSH (22) and HTTP (80) are
-     already open.
+   - Under **IPv4 Firewall → Add rule**, add **HTTPS (TCP 443)**, and the same under **IPv6
+     Firewall**. SSH (22) and HTTP (80) are already open on both.
 5. If you have a domain: where you bought it, add two **A records** pointing to the static IP,
-   one for the domain itself (`@`) and one for `www`. It can take from a few minutes to a few
-   hours to take effect. No domain yet? Skip this and see
+   one for the domain itself (`@`) and one for `www`. You can add two **AAAA records** for the
+   server's IPv6 address the same way (shown on the instance's **Networking** tab). It can take
+   from a few minutes to a few hours to take effect. No domain yet? Skip this and see
    [Before you have a domain](#before-you-have-a-domain).
 
 ### Set the server up
@@ -191,8 +192,9 @@ echo '0 21 * * * root bash /opt/zetheon/app/deploy/backup.sh >> /var/log/zetheon
 
 Get the code onto the server, into `/opt/zetheon/app`, in either of two ways:
 
-- **With git (easiest to update):** push the project to a private GitHub repository, then on
-  the server run `git clone <repository address> /opt/zetheon/app`.
+- **With git (needed for deploys from GitHub):** on the server run
+  `git clone <repository address> /opt/zetheon/app`. For a private repository, set up its
+  read-only key first ("Setting it up again", point 5, under Updating the site).
 - **Without git:** zip the project folder, leaving out `node_modules`, `.next`, `.git`,
   `identifier/model/vision*`, `data/zetheon.db*`, `data/uploads` and `.env`. Upload it from
   your computer with Lightsail's SSH key (**Account → SSH keys**, the default key for Mumbai):
@@ -256,21 +258,58 @@ If the https page doesn't come up within a few minutes, `docker compose logs cad
 3. In Google Cloud Console, add `https://<your domain>/auth/google/callback` to the redirect
    URIs. You can remove the sslip.io one.
 4. Restart: `cd /opt/zetheon/app/deploy && docker compose up -d --force-recreate`.
+5. In `.github/workflows/deploy.yml`, change `SITE` to `https://<your domain>`, so the check
+   after each deploy looks at the right address. Commit and push it.
 
 Nothing is lost: the database and photos stay where they are. People who were logged in on the
 sslip.io address have to log in again on the domain.
 
 ## Updating the site
 
-Get the new code onto the server: `git pull` in `/opt/zetheon/app`, or a new zip (unzipping over
-the old copy keeps the model files). Then:
-
-```bash
-cd /opt/zetheon/app/deploy && docker compose up -d --build && docker image prune -f
-```
+Push to `main` on GitHub. GitHub then checks the code (lint, types, tests and a build), and if
+everything passes it updates the server and checks the live site. That takes about 10 to 15
+minutes; follow it in the repository's **Actions** tab. If a check fails, nothing changes on the
+server, and GitHub emails you. A pull request gets the same checks but is never deployed.
 
 The old version keeps running while the new one builds, so the site is down only for a few
-seconds. Database changes in the new code are applied by themselves when it starts.
+seconds. Database changes in the new code are applied by themselves when it starts. To deploy
+again without a new push: **Actions → Check and deploy → Run workflow**.
+
+### How the deploy works
+
+The workflow is `.github/workflows/deploy.yml`. It logs in to the server with its own SSH key.
+That key can only run one command, set in the server's `~/.ssh/authorized_keys`:
+
+```text
+cd /opt/zetheon/app && git fetch --quiet origin main && git reset --quiet --hard origin/main && cd deploy && docker compose up -d --build --remove-orphans && docker image prune -f && docker builder prune -f --max-used-space 6GB && git log -1 --format="Live: %h %s"
+```
+
+Its line there starts `command="…",restrict ssh-ed25519 …`. Even if the key leaked, it couldn't
+open a shell or run anything else. Changes made by hand in `/opt/zetheon/app` are overwritten on
+the next deploy; the model files, settings, database and photos are not in git, so they stay.
+
+### Setting it up again (a new server or a new key)
+
+1. On your computer: `ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f deploy-key`.
+2. On the server, add one line to `~/.ssh/authorized_keys`: `command="<the command above>",restrict`,
+   a space, then the contents of `deploy-key.pub`.
+3. On GitHub, **Settings → Secrets and variables → Actions → New repository secret**: name
+   `DEPLOY_SSH_KEY`, value the whole of the `deploy-key` file. Then delete both key files from
+   your computer.
+4. For a new server, change `SERVER` and `SERVER_KEY` at the top of the workflow. `SERVER_KEY`
+   is the output of `cat /etc/ssh/ssh_host_ed25519_key.pub` on the server, without the last word.
+5. `/opt/zetheon/app` must be a git copy of the repository (step 7). If the repository is
+   private, the server also needs a read-only key: make one on the server with `ssh-keygen`,
+   add the `.pub` under the repository's **Settings → Deploy keys**, and use the repository's
+   `git@github.com:…` address.
+
+### Updating by hand
+
+If GitHub is down, or for a change that isn't in git yet, run on the server:
+
+```bash
+cd /opt/zetheon/app && git pull && cd deploy && docker compose up -d --build && docker image prune -f
+```
 
 ## Looking after it
 
