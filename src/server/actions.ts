@@ -292,6 +292,9 @@ export async function shareSighting(_previous: FormState, formData: FormData): P
       .where(eq(species.slug, speciesSlug));
     if (match) speciesId = match.id;
     else errors.species = "Choose a species from the list, or say you’re not sure.";
+  } else if (text(formData, "speciesChoice") === "other") {
+    errors.species =
+      "Pick a name from the list. If it isn’t there, choose “I’m not sure” and say what it is in the notes.";
   }
   if (Object.keys(errors).length > 0 || !parsed.success || !place || !state || !date) {
     return { errors };

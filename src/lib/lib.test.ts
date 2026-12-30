@@ -140,6 +140,9 @@ test("a drawn box is checked and trimmed to the photo", () => {
   assert.equal(toFocus([0.5, 0.5, 0.001, 0.3]), null, "too thin");
   assert.equal(toFocus([Number.NaN, 0.5, 0.2, 0.2]), null);
   assert.equal(toFocus([1, 0.5, 0.2, 0.2]), null);
+  // Just inside the edges is the whole photo, so it gets the whole photo's answer.
+  assert.equal(toFocus([0.01, 0.02, 0.98, 0.96]), null, "nearly whole");
+  assert.deepEqual(toFocus([0, 0, 1, 0.8]), { x: 0, y: 0, width: 1, height: 0.8 });
 });
 
 test("the AI is shown a square around the box, with some of what's around it", () => {
@@ -157,12 +160,19 @@ test("the AI is shown a square around the box, with some of what's around it", (
     width: 100,
     height: 100,
   });
-  // A tall box in a narrow photo can't be made square, so it's cut to the photo's width.
+  // A tall box in a narrow photo gets the biggest square that fits, around its middle.
   assert.deepEqual(squareFor({ x: 0.2, y: 0, width: 0.6, height: 1 }, 300, 1000), {
     left: 0,
-    top: 0,
+    top: 350,
     width: 300,
-    height: 1000,
+    height: 300,
+  });
+  // A wide box in a landscape photo: a square as tall as the photo, centred on the box.
+  assert.deepEqual(squareFor({ x: 0.1, y: 0.5, width: 0.85, height: 0.45 }, 1000, 750), {
+    left: 150,
+    top: 0,
+    width: 750,
+    height: 750,
   });
   // Tiny boxes still give the AI enough to look at.
   assert.deepEqual(squareFor({ x: 0.5, y: 0.5, width: 0.02, height: 0.02 }, 1000, 1000), {

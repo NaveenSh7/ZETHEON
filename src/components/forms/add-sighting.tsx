@@ -242,11 +242,14 @@ function NameField({
         <div className="mt-4">
           <SpeciesPicker
             label="What is it?"
+            hint="Pick it from the list. Zetheon names species, not breeds, so a husky is a Domestic Dog. Anything more can go in the notes."
             name="species"
             value={other}
             onChange={setOther}
             error={error}
           />
+          {/* So that a name typed but never picked from the list isn't quietly dropped. */}
+          <input type="hidden" name="speciesChoice" value="other" />
         </div>
       ) : (
         <input type="hidden" name="species" value={choice} />

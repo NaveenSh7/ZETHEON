@@ -63,9 +63,6 @@ const shrink = async (photo: Buffer, edge: number) =>
     withoutEnlargement: true,
   });
 
-/** The grey the AI uses for empty space, so filling out a square adds nothing to look at. */
-const NEUTRAL = "#808080";
-
 /**
  * A smaller copy for the AI. Like saved photos, it carries no metadata. With a box drawn,
  * it's just the square around that box, so the AI looks only there.
@@ -83,16 +80,10 @@ export async function copyForIdentifier(photo: Buffer, focus: Focus | null = nul
       .raw()
       .toBuffer({ resolveWithObject: true });
     const region = squareFor(focus, info.width, info.height);
-    const side = Math.max(region.width, region.height);
+    const side = Math.min(region.width, MAX_IDENTIFY_EDGE);
     return await sharp(data, { raw: info })
       .extract(region)
-      .resize({
-        width: Math.min(side, MAX_IDENTIFY_EDGE),
-        height: Math.min(side, MAX_IDENTIFY_EDGE),
-        // A narrow photo can't give a whole square, so the rest is filled with grey.
-        fit: "contain",
-        background: NEUTRAL,
-      })
+      .resize(side, side)
       .jpeg({ quality: 92 })
       .toBuffer();
   } catch {

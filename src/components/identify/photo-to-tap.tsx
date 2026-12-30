@@ -58,6 +58,10 @@ const CORNERS: { corner: Corner; className: string }[] = [
  * The AI sees a small square copy of the photo, so an animal that is far away can be lost
  * in it. Drawing a box around the animal, or tapping it, has the AI look at just that part.
  * The box can then be moved, or pulled bigger or smaller by its corners.
+ *
+ * On a touch screen the photo fills most of the screen, so a swipe on it scrolls the page
+ * as anywhere else, and only taps and the corners belong to the photo. A mouse can still
+ * draw and move boxes by dragging.
  */
 export function PhotoToTap({
   src,
@@ -209,7 +213,7 @@ export function PhotoToTap({
         data-photo-box
         role="application"
         tabIndex={busy ? -1 : 0}
-        aria-label="Your photo. Draw a box around the animal or plant and the AI will look only there. With the keyboard: Enter looks at the middle, the arrow keys move the box, Shift and the arrow keys change its size, then Enter looks again."
+        aria-label="Your photo. Tap the animal or plant, or draw a box around it, and the AI will look only there. With the keyboard: Enter looks at the middle, the arrow keys move the box, Shift and the arrow keys change its size, then Enter looks again."
         aria-disabled={busy || undefined}
         onPointerDown={begin}
         onPointerMove={follow}
@@ -217,7 +221,7 @@ export function PhotoToTap({
         onPointerCancel={cancel}
         onLostPointerCapture={() => drag.current && cancel()}
         onKeyDown={onKey}
-        className={`relative mx-auto block w-fit max-w-full touch-none overflow-hidden rounded-photo bg-mist select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary ${busy ? "cursor-progress" : "cursor-crosshair"}`}
+        className={`relative mx-auto block w-fit max-w-full touch-manipulation overflow-hidden rounded-photo bg-mist select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary ${busy ? "cursor-progress" : "cursor-crosshair"}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a served image */}
         <img
@@ -239,11 +243,12 @@ export function PhotoToTap({
           >
             {!busy &&
               CORNERS.map(({ corner, className }) => (
-                // Big enough to grab with a thumb; the white dot is what shows.
+                // Big enough to grab with a thumb; the white dot is what shows. A drag that
+                // starts here pulls the corner instead of scrolling the page.
                 <span
                   key={corner}
                   data-corner={corner}
-                  className={`absolute grid size-10 place-items-center ${className}`}
+                  className={`absolute grid size-10 touch-none place-items-center ${className}`}
                 >
                   <span className="pointer-events-none size-3.5 rounded-full border-2 border-white bg-primary shadow-[0_0_0_1px_rgb(0_0_0/0.5)]" />
                 </span>
@@ -254,14 +259,15 @@ export function PhotoToTap({
       <p className="mt-3 text-[0.95rem] text-soft">
         {focus ? (
           <>
-            Looking only inside the box. Drag it, or pull its corners, to change it.{" "}
+            Looking only inside the box. Pull its corners to change it, or tap somewhere else to
+            move it.{" "}
             <button type="button" className="text-link" onClick={onWhole} disabled={busy}>
               Use the whole photo
             </button>
           </>
         ) : (
           hint &&
-          "Is it small or off to one side? Draw a box around it, or tap it, and the AI will look closer."
+          "Is it small or off to one side? Tap it and the AI will look closer. Then pull the box’s corners to fit."
         )}
       </p>
     </div>

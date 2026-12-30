@@ -164,7 +164,7 @@ export function IdentifyAnswer({
           <p className="mt-3 max-w-lg">
             {boxed
               ? "Try a box that fits closely around it, or use the whole photo. Otherwise, try one taken from nearer."
-              : "If there is something in the photo, draw a box around it and the AI will look closer. Otherwise, try one taken from nearer."}
+              : "If there is something in the photo, tap it and the AI will look closer. Otherwise, try one taken from nearer."}
           </p>
         </>
       )}
