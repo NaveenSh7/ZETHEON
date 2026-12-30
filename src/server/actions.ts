@@ -203,6 +203,7 @@ const observedOnSchema = z.iso
   .refine((date) => date >= "1950-01-01", "Choose a date after 1950.");
 
 const sightingSchema = z.object({
+  ownName: z.string().max(60, "Keep your name for it under 60 characters."),
   notes: z.string().max(2000, "Keep your notes under 2,000 characters."),
   hideLocation: z.boolean(),
 });
@@ -253,6 +254,7 @@ export async function shareSighting(_previous: FormState, formData: FormData): P
 
   const errors: Record<string, string> = {};
   const parsed = sightingSchema.safeParse({
+    ownName: text(formData, "ownName"),
     notes: text(formData, "notes"),
     hideLocation: formData.get("hideLocation") === "on",
   });
@@ -294,7 +296,7 @@ export async function shareSighting(_previous: FormState, formData: FormData): P
     else errors.species = "Choose a species from the list, or say you’re not sure.";
   } else if (text(formData, "speciesChoice") === "other") {
     errors.species =
-      "Pick a name from the list. If it isn’t there, choose “I’m not sure” and say what it is in the notes.";
+      "Pick a name from the list. If it isn’t there, choose “I’m not sure” and put what you call it under “Your name for it”.";
   }
   if (Object.keys(errors).length > 0 || !parsed.success || !place || !state || !date) {
     return { errors };
@@ -309,7 +311,7 @@ export async function shareSighting(_previous: FormState, formData: FormData): P
   }
 
   const id = newId();
-  const { notes } = parsed.data;
+  const { ownName, notes } = parsed.data;
   const [owner] = await db
     .select({ hideLocations: tables.users.hideLocations })
     .from(tables.users)
@@ -330,6 +332,7 @@ export async function shareSighting(_previous: FormState, formData: FormData): P
         observedOn: date.value,
         month: Number(date.value.slice(5, 7)),
         state,
+        ownName: ownName || null,
         notes: notes || null,
         exactLat: place.lat,
         exactLng: place.lng,

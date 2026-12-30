@@ -101,6 +101,7 @@ export async function adminSightings(options: {
           contains(users.displayName, term),
           contains(sightings.state, term),
           contains(sightings.notes, term),
+          contains(sightings.ownName, term),
           contains(sightings.photoCredit, term),
         )
       : undefined,

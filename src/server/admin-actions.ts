@@ -119,6 +119,7 @@ const editSchema = z.object({
     .date("Choose the date it was seen.")
     .refine((date) => date <= todayInIndia(), "The date can't be in the future.")
     .refine((date) => date >= "1950-01-01", "Choose a date after 1950."),
+  ownName: z.string().max(60, "Keep their name for it under 60 characters."),
   notes: z.string().max(2000, "Keep the notes under 2,000 characters."),
 });
 
@@ -137,6 +138,7 @@ export async function adminSaveSighting(
   const errors: Record<string, string> = {};
   const parsed = editSchema.safeParse({
     observedOn: text(formData, "observedOn"),
+    ownName: text(formData, "ownName"),
     notes: text(formData, "notes"),
   });
   if (!parsed.success) {
@@ -171,13 +173,15 @@ export async function adminSaveSighting(
 
   if (Object.keys(errors).length > 0 || !parsed.success) return { errors };
 
-  const { observedOn, notes } = parsed.data;
+  const { observedOn, ownName, notes } = parsed.data;
   const dateChanged = observedOn !== sighting.observedOn;
   const update: Partial<typeof sightings.$inferInsert> = {
     observedOn,
     month: Number(observedOn.slice(5, 7)),
     notes: notes || null,
   };
+  // Open records have no own name, and their form has no field for one.
+  if (community) update.ownName = ownName || null;
   // What was changed here no longer comes from the camera.
   if (community && dateChanged) update.dateEvidence = "hand";
   if (place) {

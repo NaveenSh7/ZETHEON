@@ -5,7 +5,8 @@ import { toApproximateLocation } from "./geo";
 import { judge, squareFor, toFocus } from "./identify";
 import { safeNextPath } from "./paths";
 import { isHeic } from "./photo-preview";
-import { describeEvidence, type Evidence } from "./records";
+import { everydaySpecies } from "./everyday-names";
+import { describeEvidence, sightingName, type Evidence } from "./records";
 
 const SPARROW = 1;
 const MYNA = 2;
@@ -190,4 +191,37 @@ test("iPhone photos are known by their type, or their name when the browser give
   assert.equal(isHeic(file("photo", "image/heif-sequence")), true);
   assert.equal(isHeic(file("IMG_1234.jpg", "image/jpeg")), false);
   assert.equal(isHeic(file("heic-notes.png", "image/png")), false);
+});
+
+test("a sighting's own name comes first, with the species after it", () => {
+  assert.equal(
+    sightingName({ ownName: "Husky puppy", commonName: "Domestic Dog" }),
+    "Husky puppy (Domestic Dog)",
+  );
+  assert.equal(sightingName({ ownName: "Bruno", commonName: null }), "Bruno");
+  assert.equal(sightingName({ ownName: null, commonName: "Tiger" }), "Tiger");
+  assert.equal(sightingName({ ownName: null, commonName: null }), null);
+});
+
+test("everyday words find the species people mean", () => {
+  const dog = ["Canis familiaris"];
+  assert.deepEqual(everydaySpecies("husky"), dog);
+  assert.deepEqual(everydaySpecies("Husky puppy"), dog);
+  assert.deepEqual(everydaySpecies("husk"), dog, "while still typing");
+  assert.deepEqual(everydaySpecies("German shepherd"), dog);
+  assert.deepEqual(everydaySpecies("puppies"), dog);
+  assert.deepEqual(everydaySpecies("kittens"), ["Felis catus"]);
+  assert.deepEqual(everydaySpecies("cow"), ["Bos taurus"]);
+  assert.deepEqual(everydaySpecies("peacock"), ["Pavo cristatus"]);
+  assert.deepEqual(everydaySpecies("deer"), ["Axis axis", "Rusa unicolor"]);
+});
+
+test("everyday words don't take over other names", () => {
+  assert.deepEqual(everydaySpecies("hen harrier"), []);
+  assert.deepEqual(everydaySpecies("wild dog"), []);
+  assert.deepEqual(everydaySpecies("spotted owlet"), []);
+  assert.deepEqual(everydaySpecies("German"), [], "only a describing word so far");
+  assert.deepEqual(everydaySpecies("ca"), []);
+  assert.deepEqual(everydaySpecies("cat"), ["Felis catus"], "not cattle as well");
+  assert.deepEqual(everydaySpecies(""), []);
 });

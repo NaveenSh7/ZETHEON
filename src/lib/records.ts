@@ -161,3 +161,12 @@ export function todayInIndia() {
 export function plural(count: number, one: string, many = `${one}s`) {
   return `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
 }
+
+/**
+ * What to call a sighting in a page title or a photo's description: the sharer's own name
+ * for it ("Husky puppy") with the species after it, or just one of them.
+ */
+export function sightingName(row: { ownName: string | null; commonName: string | null }) {
+  if (row.ownName && row.commonName) return `${row.ownName} (${row.commonName})`;
+  return row.ownName ?? row.commonName;
+}

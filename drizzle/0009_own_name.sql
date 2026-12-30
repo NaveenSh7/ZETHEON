@@ -1,0 +1,1 @@
+ALTER TABLE `sightings` ADD `own_name` text;

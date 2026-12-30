@@ -16,7 +16,7 @@ import { ReportSighting } from "@/components/report-sighting";
 import { SpeciesName } from "@/components/species-name";
 import { StatusBadge } from "@/components/status-badge";
 import { SURE } from "@/lib/identify";
-import { STATUS, describeEvidence, formatDate, plural } from "@/lib/records";
+import { STATUS, describeEvidence, formatDate, plural, sightingName } from "@/lib/records";
 import { withdrawIdentification } from "@/server/actions";
 import { getViewer, type Viewer } from "@/server/auth";
 import {
@@ -38,7 +38,7 @@ export async function generateMetadata({
   const sighting = await loadSighting((await params).id);
   if (!sighting) return { title: "Sighting not found" };
   if (sighting.hidden) return { title: "Hidden sighting", robots: { index: false } };
-  return { title: `${sighting.commonName ?? "Unidentified sighting"} in ${sighting.state}` };
+  return { title: `${sightingName(sighting) ?? "Unidentified sighting"} in ${sighting.state}` };
 }
 
 export default function SightingPage({ params }: PageProps<"/sightings/[id]">) {
@@ -74,7 +74,9 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
         <div className="mx-auto flex max-w-[84rem] justify-center">
           <Image
             src={sighting.photoUrl}
-            alt={sighting.commonName ? `Photo of ${sighting.commonName}` : "Photo to identify"}
+            alt={
+              sightingName(sighting) ? `Photo of ${sightingName(sighting)}` : "Photo to identify"
+            }
             width={sighting.photoWidth}
             height={sighting.photoHeight}
             sizes="100vw"
@@ -111,23 +113,52 @@ async function Sighting({ params }: Pick<PageProps<"/sightings/[id]">, "params">
       <div className="shell grid gap-x-14 gap-y-12 py-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="space-y-12">
           <header>
-            <h1 className="type-wide text-4xl sm:text-5xl">
-              {sighting.speciesSlug ? (
-                <Link
-                  href={`/species/${sighting.speciesSlug}`}
-                  className="decoration-spark decoration-[3px] underline-offset-8 hover:underline"
-                >
-                  <SpeciesName
-                    common={sighting.commonName!}
-                    scientific={sighting.scientificName!}
-                  />
-                </Link>
-              ) : (
-                "What is this?"
-              )}
-            </h1>
-            {sighting.scientificName && sighting.scientificName !== sighting.commonName && (
-              <p className="binomial mt-2 text-2xl text-soft">{sighting.scientificName}</p>
+            {sighting.ownName ? (
+              // Their own name is the title. The species, which is what counts, sits under it.
+              <>
+                <h1 className="type-wide text-4xl sm:text-5xl">{sighting.ownName}</h1>
+                <p className="mt-3 text-2xl">
+                  {sighting.speciesSlug ? (
+                    <>
+                      <Link
+                        href={`/species/${sighting.speciesSlug}`}
+                        className="font-semibold underline decoration-spark decoration-2 underline-offset-4"
+                      >
+                        <SpeciesName
+                          common={sighting.commonName!}
+                          scientific={sighting.scientificName!}
+                        />
+                      </Link>
+                      {sighting.scientificName !== sighting.commonName && (
+                        <span className="binomial text-soft"> {sighting.scientificName}</span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-soft">Species not known yet</span>
+                  )}
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="type-wide text-4xl sm:text-5xl">
+                  {sighting.speciesSlug ? (
+                    <Link
+                      href={`/species/${sighting.speciesSlug}`}
+                      className="decoration-spark decoration-[3px] underline-offset-8 hover:underline"
+                    >
+                      <SpeciesName
+                        common={sighting.commonName!}
+                        scientific={sighting.scientificName!}
+                      />
+                    </Link>
+                  ) : (
+                    "What is this?"
+                  )}
+                </h1>
+                {sighting.scientificName && sighting.scientificName !== sighting.commonName && (
+                  <p className="binomial mt-2 text-2xl text-soft">{sighting.scientificName}</p>
+                )}
+              </>
             )}
             <p className="mt-4 text-lg">
               Seen on {formatDate(sighting.observedOn)} in {place ? `${place}, ` : ""}

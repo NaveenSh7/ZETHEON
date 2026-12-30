@@ -118,6 +118,11 @@ export const sightings = sqliteTable(
     state: text("state").notNull(),
     placeName: text("place_name"),
     notes: text("notes"),
+    /**
+     * What the person who shared it calls it, such as a breed ("Husky puppy") or a pet's
+     * name. Shown beside the species, never instead of it, and never counted as a name.
+     */
+    ownName: text("own_name"),
 
     /** Private. Only ever returned to the person who submitted the sighting. */
     exactLat: real("exact_lat"),

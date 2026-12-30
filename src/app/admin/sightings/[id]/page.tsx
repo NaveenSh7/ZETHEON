@@ -172,6 +172,7 @@ async function EditSighting({ params }: Pick<PageProps<"/admin/sightings/[id]">,
                 : null
             }
             peoplesChoice={peoplesChoice(found)}
+            ownName={sighting.ownName ?? ""}
             observedOn={sighting.observedOn}
             today={todayInIndia()}
             notes={sighting.notes ?? ""}

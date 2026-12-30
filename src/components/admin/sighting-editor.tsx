@@ -9,13 +9,17 @@ import { adminSaveSighting } from "@/server/admin-actions";
 
 const start: FormState = {};
 
-/** Changes what a sighting is called, when and where it was seen, and its notes. */
+/**
+ * Changes what a sighting is called, its sharer's own name for it, when and where it was
+ * seen, and its notes.
+ */
 export function SightingEditor({
   id,
   community,
   checked,
   name,
   peoplesChoice,
+  ownName,
   observedOn,
   today,
   notes,
@@ -29,6 +33,8 @@ export function SightingEditor({
   name: PickerOption | null;
   /** What people's suggestions call it now, for the "let people decide" choice. */
   peoplesChoice: string;
+  /** What the person who shared it calls it. Only sightings shared here have one. */
+  ownName: string;
   observedOn: string;
   today: string;
   notes: string;
@@ -42,6 +48,7 @@ export function SightingEditor({
   // Controlled, so what was typed stays put while saving and after a failed save.
   const [date, setDate] = useState(observedOn);
   const [text, setText] = useState(notes);
+  const [own, setOwn] = useState(ownName);
   const [hidden, setHidden] = useState(hideLocation);
   const errors = state.errors ?? {};
 
@@ -115,6 +122,19 @@ export function SightingEditor({
           value={species}
           onChange={setSpecies}
           error={errors.species}
+        />
+      )}
+
+      {community && (
+        <TextField
+          label="Their name for it"
+          hint="Optional. A breed or a pet’s name, shown above the species."
+          name="ownName"
+          value={own}
+          onChange={(event) => setOwn(event.target.value)}
+          maxLength={60}
+          autoComplete="off"
+          error={errors.ownName}
         />
       )}
 

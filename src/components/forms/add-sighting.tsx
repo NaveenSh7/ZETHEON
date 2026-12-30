@@ -121,7 +121,12 @@ function AddForm({
       {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a served image */}
       <img src={preview} alt="Your photo" className="max-h-[60dvh] max-w-full rounded-photo" />
 
-      <NameField result={result} chosen={chosen} error={errors.species} />
+      <NameField
+        result={result}
+        chosen={chosen}
+        error={errors.species}
+        ownNameError={errors.ownName}
+      />
       <DateField date={result.date} today={today} error={errors.observedOn} />
       <PlaceField place={result.place} error={errors.location} />
 
@@ -171,10 +176,12 @@ function NameField({
   result,
   chosen,
   error,
+  ownNameError,
 }: {
   result: IdentifyResult;
   chosen?: string;
   error?: string;
+  ownNameError?: string;
 }) {
   const group = useId();
   const certain = result.kind === "species";
@@ -242,7 +249,7 @@ function NameField({
         <div className="mt-4">
           <SpeciesPicker
             label="What is it?"
-            hint="Pick it from the list. Zetheon names species, not breeds, so a husky is a Domestic Dog. Anything more can go in the notes."
+            hint="Type what you’d call it, such as husky or kitten, then pick it from the list. Names here are species, so a husky is a Domestic Dog."
             name="species"
             value={other}
             onChange={setOther}
@@ -254,6 +261,16 @@ function NameField({
       ) : (
         <input type="hidden" name="species" value={choice} />
       )}
+      <div className="mt-6 max-w-md">
+        <TextField
+          label="Your name for it (optional)"
+          hint="A breed or a pet’s name, such as “Husky puppy” or “Bruno”. It’s shown with the species name."
+          name="ownName"
+          maxLength={60}
+          autoComplete="off"
+          error={ownNameError}
+        />
+      </div>
     </section>
   );
 }

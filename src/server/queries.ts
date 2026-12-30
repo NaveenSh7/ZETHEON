@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm";
 import { db, tables } from "./db";
 import { qualified, savedOrder } from "./db/qualified";
+import { everydaySpecies } from "@/lib/everyday-names";
 import { THREATENED, type GroupId, type SightingStatus } from "@/lib/records";
 
 const { comments, identifications, likes, sightings, species, users } = tables;
@@ -41,6 +42,7 @@ const publicSighting = {
   photoCredit: sightings.photoCredit,
   photoLicense: sightings.photoLicense,
   sourceUrl: sightings.sourceUrl,
+  ownName: sightings.ownName,
   speciesSlug: species.slug,
   commonName: species.commonName,
   scientificName: species.scientificName,
@@ -77,6 +79,8 @@ export type SightingSummary = {
   photoCredit: string;
   photoLicense: string | null;
   sourceUrl: string | null;
+  /** What the person who shared it calls it, shown with the species name. */
+  ownName: string | null;
   speciesSlug: string | null;
   commonName: string | null;
   scientificName: string | null;
@@ -494,9 +498,24 @@ export async function zetheonByMonth() {
 
 export type ZetheonMonths = Awaited<ReturnType<typeof zetheonByMonth>>;
 
-/** Species whose names contain every word typed, the most recorded in India first. */
+/**
+ * Species whose names contain every word typed, the most recorded in India first. What the
+ * words mean in everyday speech comes before that: "husky puppy" finds the Domestic Dog,
+ * and "peacock" the Indian Peafowl before the Peacock Pansy butterfly. A species' whole name
+ * comes before both.
+ */
 export async function searchSpeciesNames(q: string) {
   const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
+  const named = and(
+    ...words.map((word) =>
+      or(contains(species.commonName, word), contains(species.scientificName, word)),
+    ),
+  );
+  const everyday = everydaySpecies(q);
+  const meant = everyday.length > 0 ? inArray(species.scientificName, everyday) : undefined;
+  // Typing a species' whole name puts it first: the Tiger before the Plain Tiger butterfly.
+  const whole = words.join(" ").toLowerCase();
+  const exact = whole ? sql`lower(${species.commonName}) = ${whole}` : undefined;
   const rows = await db
     .select({
       slug: species.slug,
@@ -504,14 +523,12 @@ export async function searchSpeciesNames(q: string) {
       scientificName: species.scientificName,
     })
     .from(species)
-    .where(
-      and(
-        ...words.map((word) =>
-          or(contains(species.commonName, word), contains(species.scientificName, word)),
-        ),
-      ),
+    .where(meant ? or(named, meant) : named)
+    .orderBy(
+      ...(exact ? [desc(exact)] : []),
+      ...(meant ? [desc(meant)] : []),
+      desc(species.records),
     )
-    .orderBy(desc(species.records))
     .limit(30);
   return rows.map(toPickerOption);
 }

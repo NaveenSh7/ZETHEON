@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { formatDate, plural } from "@/lib/records";
+import { formatDate, plural, sightingName } from "@/lib/records";
 import type { SightingSummary } from "@/server/queries";
 import { CommentIcon, HeartIcon, HiddenIcon } from "./icons";
 import { StatusBadge } from "./status-badge";
@@ -40,7 +40,9 @@ export function SightingGrid({
               >
                 <Image
                   src={row.photoUrl}
-                  alt={row.commonName ? `Photo of ${row.commonName}` : "Unidentified sighting"}
+                  alt={
+                    sightingName(row) ? `Photo of ${sightingName(row)}` : "Unidentified sighting"
+                  }
                   fill
                   loading={eager && index < 5 ? "eager" : "lazy"}
                   sizes="(min-width: 64rem) 28rem, (min-width: 40rem) 45vw, 92vw"
@@ -48,9 +50,15 @@ export function SightingGrid({
                 />
               </div>
               <p className="mt-2 leading-snug font-semibold group-hover:underline group-hover:underline-offset-[3px]">
-                {row.commonName ?? "What is this?"}
+                {row.ownName ?? row.commonName ?? "What is this?"}
               </p>
               <p className="type-narrow text-[0.95rem] leading-snug text-soft">
+                {row.ownName && (
+                  <>
+                    {row.commonName ?? "Species not known yet"}
+                    <br />
+                  </>
+                )}
                 {row.state}, {formatDate(row.observedOn)}
                 {showObserver && (
                   <>
