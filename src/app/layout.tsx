@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Anek_Latin, Newsreader } from "next/font/google";
+import { Suspense } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { VisitCounter } from "@/components/visit-counter";
 import { DEFAULT_THEME, savedThemeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -49,6 +51,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <SiteFooter />
+        {/* Reads the page's address, which some pages only know once someone asks for them. */}
+        <Suspense fallback={null}>
+          <VisitCounter />
+        </Suspense>
       </body>
     </html>
   );

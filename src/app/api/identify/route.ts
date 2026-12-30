@@ -1,4 +1,5 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
+import type { Outcome } from "@/lib/analytics";
 import { judge, toFocus, type IdentifyError, type IdentifyResult } from "@/lib/identify";
 import { todayInIndia } from "@/lib/records";
 import { hashPhoto, readCameraData, stateAt, writeTicket } from "@/server/evidence";
@@ -6,6 +7,7 @@ import { askIdentifier, wakeIdentifier } from "@/server/identifier";
 import { copyForIdentifier, openPhoto, PhotoError } from "@/server/photos";
 import { speciesByTaxon } from "@/server/queries";
 import { mayIdentify } from "@/server/rate-limit";
+import { countIdentification } from "@/server/visits";
 
 /** A position vaguer than this says more about the internet provider than about the photo. */
 const MAX_ACCURACY_METRES = 2000;
@@ -28,7 +30,10 @@ export async function GET() {
   return Response.json({ ready: await wakeIdentifier() });
 }
 
-/** Names the animal or plant in a photo. Needs no account, and keeps nothing. */
+/**
+ * Names the animal or plant in a photo. Needs no account, and keeps nothing but a count for
+ * the admin analytics: what the AI answered, never the photo.
+ */
 export async function POST(request: Request) {
   if (!(await mayIdentify())) {
     return refuse("That’s a lot of photos at once. Wait a few minutes, then try again.", 429);
@@ -40,14 +45,17 @@ export async function POST(request: Request) {
     return refuse("The photo didn’t arrive in one piece. Try again.", 400);
   }
 
+  const live = form.get("live") === "1";
+  const focus = toFocus(
+    ["focusX", "focusY", "focusWidth", "focusHeight"].map((name) => number(form, name)),
+  );
+  const boxed = focus !== null;
+
   try {
     const photo = await openPhoto(form.get("photo"));
     const { place, abroad, date } = await findEvidence(form, photo);
     const state = place && stateAt(place.lat, place.lng);
 
-    const focus = toFocus(
-      ["focusX", "focusY", "focusWidth", "focusHeight"].map((name) => number(form, name)),
-    );
     const answer = await askIdentifier(await copyForIdentifier(photo, focus), state);
 
     const guesses = (answer?.isWildlife ? answer.species : []).filter(
@@ -76,9 +84,14 @@ export async function POST(request: Request) {
         date,
       }),
     };
+    const outcome: Outcome = answer && !answer.isWildlife ? "not_wildlife" : result.kind;
+    after(() => countIdentification({ outcome, boxed, live }));
     return Response.json(result);
   } catch (error) {
-    if (error instanceof PhotoError) return refuse(error.message, 422);
+    if (error instanceof PhotoError) {
+      after(() => countIdentification({ outcome: "bad_photo", boxed, live }));
+      return refuse(error.message, 422);
+    }
     throw error;
   }
 }

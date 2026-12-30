@@ -6,6 +6,7 @@ import { CheckedIcon } from "../icons";
 
 const TABS = [
   { id: "overview", href: "/admin", label: "Overview" },
+  { id: "analytics", href: "/admin/analytics", label: "Analytics" },
   { id: "reports", href: "/admin/reports", label: "Reports" },
   { id: "sightings", href: "/admin/sightings", label: "Sightings" },
   { id: "people", href: "/admin/people", label: "People" },

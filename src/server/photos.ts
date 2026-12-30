@@ -16,7 +16,7 @@ const MAX_PIXELS = 120_000_000;
 const ALLOWED_FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
 const FILE_NAME = /^[0-9a-f-]{36}\.webp$/;
 
-const uploadDir = () =>
+export const uploadDir = () =>
   process.env.UPLOAD_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "data", "uploads");
 
 const UNREADABLE = "That file couldn’t be read as a photo. Use a JPEG, PNG, WebP or HEIC image.";

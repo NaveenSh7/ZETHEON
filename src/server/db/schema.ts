@@ -339,6 +339,60 @@ export const postComments = sqliteTable(
   ],
 );
 
+/*
+ * Analytics, for the admin pages. Nothing here says who anyone is. "visitor" is a code made
+ * from the visitor's address and browser with a secret that is replaced every day, so the
+ * same person gets a new code each day and old codes can't be traced back. The details are
+ * deleted after 90 days; the daily totals stay.
+ */
+
+/** One page seen. "day" is the date in India, such as "2026-12-31". */
+export const pageViews = sqliteTable(
+  "page_views",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    day: text("day").notNull(),
+    visitor: text("visitor").notNull(),
+    path: text("path").notNull(),
+    /**
+     * Where the visit came from, on its first page only: a site such as "google.com", or ""
+     * when the address was typed, bookmarked or opened from an app that doesn't say.
+     */
+    source: text("source"),
+    device: text("device", { enum: ["phone", "tablet", "computer"] }).notNull(),
+    loggedIn: integer("logged_in", { mode: "boolean" }).notNull(),
+  },
+  (table) => [index("page_views_day_idx").on(table.day)],
+);
+
+/** One photo given to the AI, and what it answered. */
+export const identifyEvents = sqliteTable(
+  "identify_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    day: text("day").notNull(),
+    visitor: text("visitor").notNull(),
+    loggedIn: integer("logged_in", { mode: "boolean" }).notNull(),
+    outcome: text("outcome", {
+      enum: ["species", "genus", "unsure", "none", "not_wildlife", "offline", "bad_photo"],
+    }).notNull(),
+    /** A box was drawn around part of the photo. */
+    boxed: integer("boxed", { mode: "boolean" }).notNull(),
+    /** Taken with Zetheon's camera, rather than chosen from the gallery. */
+    live: integer("live", { mode: "boolean" }).notNull(),
+  },
+  (table) => [index("identify_events_day_idx").on(table.day)],
+);
+
+/** Totals for each finished day, kept when the details above are deleted. */
+export const analyticsDays = sqliteTable("analytics_days", {
+  day: text("day").primaryKey(),
+  visitors: integer("visitors").notNull(),
+  views: integer("views").notNull(),
+  identifications: integer("identifications").notNull(),
+  identifiedLoggedOut: integer("identified_logged_out").notNull(),
+});
+
 /** Key/value store for setup state, such as which seed data has been loaded. */
 export const meta = sqliteTable("meta", {
   key: text("key").primaryKey(),

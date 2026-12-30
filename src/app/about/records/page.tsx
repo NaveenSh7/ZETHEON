@@ -116,6 +116,24 @@ export default function AboutPage() {
           </div>
         </section>
 
+        <section id="visits">
+          <h2 className="type-wide text-2xl sm:text-3xl">Visits we count</h2>
+          <div className="mt-3 space-y-4">
+            <p>
+              To see how Zetheon is used, we count the pages people open and the photos given to the
+              AI. We keep which page it was, the site that linked to it, whether it was a phone or a
+              computer, whether the person was logged in, and what the AI answered. Photos given to
+              the AI aren’t kept.
+            </p>
+            <p>
+              No cookies are used for this, and nothing we keep says who you are. Each visitor gets
+              a code made from their internet address and browser with a secret we replace every
+              day, so the same person gets a new code each day and old codes can’t be traced back.
+              These details are deleted after 90 days; only daily totals are kept.
+            </p>
+          </div>
+        </section>
+
         <section id="limits">
           <h2 className="type-wide text-2xl sm:text-3xl">What sightings can’t tell you</h2>
           <p className="mt-3">

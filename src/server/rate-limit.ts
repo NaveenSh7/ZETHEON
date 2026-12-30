@@ -19,7 +19,7 @@ function limiter(max: number, windowMs: number) {
 }
 
 /** Hosts add the visitor's address to the end of this list. Anything before it can be made up. */
-async function visitorAddress() {
+export async function visitorAddress() {
   const forwarded = (await headers()).get("x-forwarded-for");
   return forwarded?.split(",").at(-1)?.trim() || "unknown";
 }
