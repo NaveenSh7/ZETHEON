@@ -11,6 +11,8 @@ export type MapPoint = {
   state: string;
   approximate: boolean;
   community: boolean;
+  /** What the dot is called: the sharer's own name for it, or else the species. */
+  name: string | null;
 };
 
 export type MapSpecies = { slug: string; name: string; group: string; photo: string | null };
@@ -26,7 +28,7 @@ export async function fetchMapData(signal: AbortSignal) {
     photo,
   }));
   const points: MapPoint[] = data.points.map(
-    ([id, lng, lat, speciesIndex, month, year, state, approximate, community]) => ({
+    ([id, lng, lat, speciesIndex, month, year, state, approximate, community, ownName]) => ({
       id,
       lng,
       lat,
@@ -36,6 +38,7 @@ export async function fetchMapData(signal: AbortSignal) {
       state: data.states[state],
       approximate: approximate === 1,
       community: community === 1,
+      name: ownName ?? (speciesIndex >= 0 ? species[speciesIndex].name : null),
     }),
   );
   return { species, points, states: data.states };

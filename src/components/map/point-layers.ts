@@ -8,14 +8,19 @@ export type PlottedPoint = {
   lat: number;
   approximate: boolean;
   community: boolean;
+  /** Shown beside the dot when zoomed in, on maps that add names. */
+  name?: string | null;
 };
 
 export const POINT_LAYERS = ["points-approximate", "points-open", "points-community"];
 
+/** Names appear from about the size of a district, where dots are far enough apart. */
+const NAMES_FROM_ZOOM = 8;
+
 export function toFeatures(points: PlottedPoint[]): Feature<Point>[] {
-  return points.map(({ id, lng, lat, approximate, community }) => ({
+  return points.map(({ id, lng, lat, approximate, community, name }) => ({
     type: "Feature",
-    properties: { id, approximate, community },
+    properties: { id, approximate, community, ...(name ? { name } : {}) },
     geometry: { type: "Point", coordinates: [lng, lat] },
   }));
 }
@@ -92,4 +97,58 @@ export function addPointLayers(map: MapLibreMap, points: PlottedPoint[]) {
     },
     below,
   );
+}
+
+/**
+ * For the full map: a ring around the dots that are selected, and each sighting's name
+ * beside its dot when zoomed in. Names that would overlap are left out by the map.
+ */
+export function addExplorerLayers(map: MapLibreMap) {
+  map.addLayer(
+    {
+      id: "points-selected",
+      type: "circle",
+      source: "points",
+      filter: selectedFilter([]),
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 9, 8, 11.5, 12, 14.5],
+        "circle-opacity": 0,
+        "circle-stroke-color": themeColor("map-state-label"),
+        "circle-stroke-width": 2.5,
+      },
+    },
+    "places",
+  );
+  map.addLayer({
+    id: "points-labels",
+    type: "symbol",
+    source: "points",
+    minzoom: NAMES_FROM_ZOOM,
+    filter: ["has", "name"],
+    layout: {
+      "text-field": ["get", "name"],
+      "text-font": ["Noto Sans Regular"],
+      "text-size": 12.5,
+      "text-max-width": 9,
+      // Beside the dot where there's room, otherwise above or below it.
+      "text-variable-anchor": ["left", "right", "top", "bottom"],
+      "text-radial-offset": 0.95,
+      "text-justify": "auto",
+      // Sightings shared on Zetheon keep their names when space is short.
+      "symbol-sort-key": ["case", ["get", "community"], 0, 1],
+    },
+    paint: {
+      "text-color": themeColor("map-state-label"),
+      "text-halo-color": themeColor("map-halo"),
+      "text-halo-width": 1.5,
+    },
+  });
+}
+
+function selectedFilter(ids: string[]) {
+  return ["in", ["get", "id"], ["literal", ids]] as never;
+}
+
+export function showSelected(map: MapLibreMap, ids: string[]) {
+  if (map.getLayer("points-selected")) map.setFilter("points-selected", selectedFilter(ids));
 }

@@ -290,8 +290,7 @@ export function LivingMap({
       ? `${month}: ${counted} shared on Zetheon`
       : `${month}: ${counted} from open records`;
   };
-  const name = (point: Plotted) =>
-    point.species >= 0 ? data!.species[point.species].name : "Not identified yet";
+  const name = (point: Plotted) => point.name ?? "Not identified yet";
 
   return (
     <>

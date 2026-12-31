@@ -144,6 +144,7 @@ export async function sightingPreviews(ids: string[]) {
   return rows.map((row) => ({
     id: row.id,
     name: row.commonName,
+    ownName: row.ownName,
     status: row.status,
     observedOn: row.observedOn,
     state: row.state,
@@ -653,6 +654,7 @@ export async function mapData() {
         state: sightings.state,
         approximate: sightings.approximate,
         source: sightings.source,
+        ownName: sightings.ownName,
       })
       .from(sightings)
       .where(visible)
@@ -677,6 +679,7 @@ export async function mapData() {
           stateIndex.get(point.state)!,
           point.approximate ? 1 : 0,
           point.source === "community" ? 1 : 0,
+          point.ownName,
         ] as const,
     ),
   };

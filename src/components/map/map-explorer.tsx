@@ -25,7 +25,22 @@ import { useMap } from "./use-map";
 
 const SPECIES_SHOWN = 40;
 const CLICK_RADIUS = 6;
+/** Fingers are less exact than a mouse pointer. */
+const TAP_RADIUS = 14;
 const MAX_SELECTED = 24;
+/** From this width the list sits beside the map. Below it, a card over the map shows what's tapped. */
+const WIDE = "(min-width: 64rem)";
+/** About how much of the bottom of the map the card covers. */
+const CARD_ROOM = 180;
+
+type Pixel = { x: number; y: number };
+
+const subscribeWide = (listener: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
 
 type Bounds = { west: number; south: number; east: number; north: number };
 
@@ -69,12 +84,13 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
   const [data, setData] = useState<LoadedMapData | null>(null);
   const [dataFailed, setDataFailed] = useState(false);
   const [bounds, setBounds] = useState<Bounds | null>(null);
-  const [selected, setSelected] = useState<{ ids: string[]; total: number } | null>(null);
+  const [selected, setSelected] = useState<Selected | null>(null);
   const [locationNote, setLocationNote] = useState<string | null>(null);
   const [layersReady, setLayersReady] = useState(false);
   // Map type and details are remembered on this device, separately from the filters.
   const savedLook = useSyncExternalStore(subscribeLook, lookSnapshot, () => "");
   const look = useMemo(() => parseLook(savedLook), [savedLook]);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
 
   const update = (change: Partial<MapFilters>) => {
     setSelected(null);
@@ -107,12 +123,15 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
   useEffect(() => {
     if (!map) return;
     let cancelled = false;
-    import("./point-layers").then(({ addPointLayers, toFeatures }) => {
+    import("./point-layers").then(({ addPointLayers, addExplorerLayers, toFeatures }) => {
       if (cancelled) return;
       const source = map.getSource("points") as
         { setData: (data: GeoJSON.FeatureCollection) => void } | undefined;
       if (source) source.setData({ type: "FeatureCollection", features: toFeatures(visible) });
-      else addPointLayers(map, visible);
+      else {
+        addPointLayers(map, visible);
+        addExplorerLayers(map);
+      }
       setLayersReady(true);
     });
     return () => {
@@ -129,7 +148,19 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
     return () => {
       cancelled = true;
     };
-  }, [map, look]);
+    // Again once the points are drawn, so their names suit the satellite photo too.
+  }, [map, look, layersReady]);
+
+  useEffect(() => {
+    if (!map || !layersReady) return;
+    let cancelled = false;
+    import("./point-layers").then(({ showSelected }) => {
+      if (!cancelled) showSelected(map, selected?.ids ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [map, layersReady, selected]);
 
   useEffect(() => {
     if (!map || !layersReady) return;
@@ -146,20 +177,45 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
     let cleanUp = () => {};
     import("./point-layers").then(({ POINT_LAYERS }) => {
       if (cancelled) return;
-      const layers = POINT_LAYERS;
-      const onClick = (event: { point: { x: number; y: number } }) => {
+      // A sighting's name can be tapped as well as its dot.
+      const layers = [...POINT_LAYERS, "points-labels"];
+      const onClick = (event: { point: Pixel }) => {
         const { x, y } = event.point;
+        const onPhone = !isWide();
+        const radius = onPhone ? TAP_RADIUS : CLICK_RADIUS;
         const found = map.queryRenderedFeatures(
           [
-            [x - CLICK_RADIUS, y - CLICK_RADIUS],
-            [x + CLICK_RADIUS, y + CLICK_RADIUS],
+            [x - radius, y - radius],
+            [x + radius, y + radius],
           ],
           { layers },
         );
-        const ids = [...new Set(found.map((feature) => String(feature.properties.id)))];
+        const distance = (feature: (typeof found)[number]) => {
+          if (feature.geometry.type !== "Point") return Infinity;
+          const [lng, lat] = feature.geometry.coordinates;
+          const at = map.project([lng, lat]);
+          return (at.x - x) ** 2 + (at.y - y) ** 2;
+        };
+        // Zoomed in, an approximate ring covers a wide area. When the tap is on a dot or a
+        // name, the rings around it aren't what was meant.
+        const onDot = found.filter(
+          (feature) =>
+            feature.layer.id !== "points-approximate" || distance(feature) <= (radius + 8) ** 2,
+        );
+        // Nearest first, so the card starts with the dot under the finger.
+        const nearestFirst = (onDot.length > 0 ? onDot : found)
+          .map((feature) => ({ id: String(feature.properties.id), distance: distance(feature) }))
+          .sort((a, b) => a.distance - b.distance);
+        const ids = [...new Set(nearestFirst.map((feature) => feature.id))];
         setSelected(ids.length > 0 ? { ids: ids.slice(0, MAX_SELECTED), total: ids.length } : null);
+        // The card covers the bottom of the map, so a dot there moves up into view.
+        const clear = map.getContainer().clientHeight - CARD_ROOM;
+        if (onPhone && ids.length > 0 && y > clear - 16) {
+          const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          map.panBy([0, y - clear / 2], { animate });
+        }
       };
-      const onMove = (event: { point: { x: number; y: number } }) => {
+      const onMove = (event: { point: Pixel }) => {
         const over = map.queryRenderedFeatures([event.point.x, event.point.y], { layers });
         map.getCanvas().style.cursor = over.length > 0 ? "pointer" : "";
       };
@@ -358,7 +414,7 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
         <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-5">
           {dataFailed ? (
             <p>The sightings couldn’t load. Check your connection, then reload the page.</p>
-          ) : selected && data ? (
+          ) : selected && data && wide ? (
             <SelectedSightings selected={selected} onClose={() => setSelected(null)} />
           ) : inView ? (
             <>
@@ -439,6 +495,13 @@ function Explorer({ initialFilters }: { initialFilters: MapFilters }) {
         )}
         <MapLegend source={filters.source} />
         {map && <LayerPicker look={look} onChange={saveLook} />}
+        {selected && !wide && (
+          <PreviewCards
+            key={selected.ids.join(",")}
+            selected={selected}
+            onClose={() => setSelected(null)}
+          />
+        )}
       </div>
     </div>
   );
@@ -505,18 +568,14 @@ function MapLegend({ source }: { source: MapFilters["source"] }) {
   );
 }
 
-function SelectedSightings({
-  selected,
-  onClose,
-}: {
-  selected: { ids: string[]; total: number };
-  onClose: () => void;
-}) {
+type Selected = { ids: string[]; total: number };
+
+/** The selected sightings in the order asked for, null while loading. */
+function useSightingPreviews(ids: string[]) {
   const [loaded, setLoaded] = useState<{ key: string; rows: SightingPreview[] | "failed" } | null>(
     null,
   );
-  const key = selected.ids.join(",");
-  const rows = loaded?.key === key ? loaded.rows : null;
+  const key = ids.join(",");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -525,7 +584,11 @@ function SelectedSightings({
         if (!response.ok) throw new Error(`Request failed: ${response.status}`);
         return response.json() as Promise<SightingPreview[]>;
       })
-      .then((result) => setLoaded({ key, rows: result }))
+      .then((result) => {
+        const order = key.split(",");
+        result.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+        setLoaded({ key, rows: result });
+      })
       .catch((error) => {
         if (controller.signal.aborted) return;
         console.error(error);
@@ -533,6 +596,103 @@ function SelectedSightings({
       });
     return () => controller.abort();
   }, [key]);
+
+  return loaded?.key === key ? loaded.rows : null;
+}
+
+/** The sharer's own name for it if they gave one, with the species under it. */
+function PreviewName({ row, className }: { row: SightingPreview; className: string }) {
+  return (
+    <>
+      <span className={className}>{row.ownName ?? row.name ?? "Not identified yet"}</span>
+      {row.ownName && row.name && (
+        <span className="block truncate text-[0.95rem] text-soft">{row.name}</span>
+      )}
+    </>
+  );
+}
+
+/** On a phone: a card over the bottom of the map, swiped sideways when several are here. */
+function PreviewCards({ selected, onClose }: { selected: Selected; onClose: () => void }) {
+  const rows = useSightingPreviews(selected.ids);
+  const several = selected.ids.length > 1;
+  const card = "flex gap-3 rounded-control border border-line bg-raised p-2";
+
+  return (
+    <section
+      aria-label="Selected on the map"
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
+      className="absolute inset-x-2 bottom-2 z-10 rounded-[10px] bg-raised pt-1.5 pb-2.5 shadow-menu"
+    >
+      <div className="flex items-center justify-between gap-3 pr-1 pl-3.5">
+        <p role="status" className="font-semibold">
+          {plural(selected.total, "sighting")} here
+          {several && <span className="font-normal text-soft">, swipe to see them all</span>}
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid size-9 place-items-center rounded-control hover:bg-mist"
+          aria-label="Close"
+        >
+          <CloseIcon className="size-5" />
+        </button>
+      </div>
+      {rows === "failed" ? (
+        <p className="px-3.5 pt-1">This couldn’t load. Tap the dot again.</p>
+      ) : (
+        <ul className="mt-1 flex snap-x snap-mandatory scroll-px-2.5 gap-2 overflow-x-auto overscroll-x-contain px-2.5 scrollbar-none">
+          {rows === null ? (
+            <li className={`${card} w-full`}>
+              <span className="size-22 shrink-0 rounded-photo bg-mist" />
+              <span className="text-soft">Loading</span>
+            </li>
+          ) : (
+            rows.map((row) => (
+              <li key={row.id} className={`shrink-0 snap-start ${several ? "w-[86%]" : "w-full"}`}>
+                <Link href={`/sightings/${row.id}`} className={`${card} hover:bg-mist`}>
+                  <Image
+                    src={photoVariant(row.photoUrl, "square")}
+                    alt=""
+                    width={88}
+                    height={88}
+                    unoptimized
+                    className="size-22 shrink-0 rounded-photo bg-mist object-cover"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <PreviewName row={row} className="block truncate font-semibold" />
+                    <span className="block truncate text-[0.95rem] text-soft">
+                      {formatDate(row.observedOn)}, {row.state}
+                      {row.approximate && ", approximate"}
+                    </span>
+                    {row.observer ? (
+                      <span className="mt-1 flex items-center gap-1.5 text-[0.95rem]">
+                        <Avatar name={row.observer.name} url={row.observer.avatarUrl} size="sm" />
+                        <span className="truncate">{row.observer.name}</span>
+                      </span>
+                    ) : (
+                      <span className="mt-1 block truncate text-[0.9rem] text-soft">
+                        {row.photoCredit}, via iNaturalist
+                      </span>
+                    )}
+                  </span>
+                </Link>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+      {selected.total > selected.ids.length && (
+        <p className="px-3.5 pt-2 text-[0.9rem] text-soft">
+          Showing {selected.ids.length} of {selected.total}. Zoom in to separate them.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SelectedSightings({ selected, onClose }: { selected: Selected; onClose: () => void }) {
+  const rows = useSightingPreviews(selected.ids);
 
   return (
     <>
@@ -571,7 +731,7 @@ function SelectedSightings({
                   href={`/sightings/${row.id}`}
                   className="block font-medium after:absolute after:inset-0 after:rounded-control"
                 >
-                  {row.name ?? "Not identified yet"}
+                  <PreviewName row={row} className="block" />
                 </Link>
                 <span className="block text-[0.95rem] text-soft">
                   {formatDate(row.observedOn)}, {row.state}

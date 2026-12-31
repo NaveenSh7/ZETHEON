@@ -275,6 +275,8 @@ const LABELS = [
   ["places", "map-place-label", "#ffffff"],
   ["state-names", "map-state-label", "#ffffff"],
   ["protected-labels", "map-protected-label", "#c9f5c1"],
+  // Sighting names, on the full map only.
+  ["points-labels", "map-state-label", "#ffffff"],
 ] as const;
 
 /**
@@ -335,11 +337,19 @@ export function applyLook(map: MapLibreMap, look: MapLook) {
 
   // Light names with a dark edge can be read on a photo.
   for (const [id, color, onPhoto] of LABELS) {
+    if (!map.getLayer(id)) continue;
     map.setPaintProperty(id, "text-color", satellite ? onPhoto : themeColor(color));
     map.setPaintProperty(
       id,
       "text-halo-color",
       satellite ? "rgba(0, 0, 0, 0.8)" : themeColor("map-halo"),
+    );
+  }
+  if (map.getLayer("points-selected")) {
+    map.setPaintProperty(
+      "points-selected",
+      "circle-stroke-color",
+      satellite ? "#ffffff" : themeColor("map-state-label"),
     );
   }
   map.setPaintProperty(
